@@ -41,6 +41,7 @@ namespace DHIcarus
         bool quitting;
         Pet menuTarget;
         Launcher launcher;
+        UpdatePrompt prompt;
         Talk talk;
 
         public PetContext(bool updated, bool installed)
@@ -100,7 +101,7 @@ namespace DHIcarus
             Conversations(now);
             if (now >= nextUpdateCheck)
             {
-                nextUpdateCheck = now + 6 * 3600;
+                nextUpdateCheck = now + 3 * 3600;
                 CheckUpdates();
             }
         }
@@ -161,7 +162,7 @@ namespace DHIcarus
             }
         }
 
-        // Tells you once when one of your DH apps has a new version on GitHub.
+        // When one of your DH apps has a new version on GitHub, Icarus asks once if you want it.
         async void CheckUpdates()
         {
             foreach (var app in Apps.All)
@@ -172,11 +173,25 @@ namespace DHIcarus
                 if (quitting || release == null || !app.UpdateAvailable) continue;
                 string key = app.Name + release.Version;
                 if (announced.Contains(key)) continue;
-                announced.Add(key);
+                if (launcher != null || (prompt != null && !prompt.IsDisposed)) return;
                 var pet = pets.Find(p => p.Free) ?? (pets.Count > 0 ? pets[0] : null);
-                if (pet != null) pet.Say(Settings.T("There's an update for ", "Er is een update voor ") + app.Name + " (v" + release.Version + Settings.T(")! Double-click me.", ")! Dubbelklik op mij."), 6);
+                if (pet == null || pet.Hidden) return;
+                announced.Add(key);
+                AskUpdate(pet, app, release);
                 return;
             }
+        }
+
+        void AskUpdate(Pet pet, DhApp app, Release release)
+        {
+            prompt = new UpdatePrompt(app, release, text =>
+            {
+                if (Settings.Talk && !pet.IsDisposed) pet.Say(text, 3);
+            }, SelfUpdate);
+            prompt.FormClosed += (s, e) => prompt = null;
+            if (Settings.Talk) pet.Say(Lines.Personal(Settings.T("Psst, {name}! An update!", "Psst, {name}! Een update!")), 3);
+            pet.Cheer();
+            prompt.ShowNear(pet.Cx, pet.FootY - 136 * pet.PetScale - Theme.S(52));
         }
 
         public void AddPet()
@@ -327,6 +342,7 @@ namespace DHIcarus
             tray.Visible = false;
             tray.Dispose();
             if (launcher != null && !launcher.IsDisposed) launcher.Close();
+            if (prompt != null && !prompt.IsDisposed) prompt.Close();
             foreach (var pet in pets.ToArray()) pet.Close();
             quitSignal.Dispose();
             ExitThread();
