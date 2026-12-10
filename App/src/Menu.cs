@@ -155,7 +155,7 @@ namespace DHIcarus
             protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
             {
                 float size = Theme.S(14);
-                var box = new RectangleF(e.ArrowRectangle.X + (e.ArrowRectangle.Width - size) / 2, e.ArrowRectangle.Y + (e.ArrowRectangle.Height - size) / 2, size, size);
+                var box = new RectangleF(e.Item.Width - Theme.S(10) - size * 15.5f / 24f, e.ArrowRectangle.Y + (e.ArrowRectangle.Height - size) / 2, size, size);
                 Icons.Draw(e.Graphics, "arrow", box, Theme.Muted);
             }
 

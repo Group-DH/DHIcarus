@@ -26,6 +26,7 @@ namespace DHIcarus
             Application.SetCompatibleTextRenderingDefault(false);
 
             bool updated = args.Contains("--updated");
+            var drop = Summon.Parse(args);
             if (args.Contains("--uninstall"))
             {
                 Installer.Uninstall(args.Contains("--quiet"));
@@ -51,7 +52,7 @@ namespace DHIcarus
                 using (var setup = new SetupForm())
                 {
                     Application.Run(setup);
-                    if (setup.Done) Process.Start(Installer.Exe, "--installed");
+                    if (setup.Done) Process.Start(Installer.Exe, "--installed" + (drop.HasValue ? " --drop " + drop.Value.X + " " + drop.Value.Y : ""));
                 }
                 return;
             }
@@ -61,10 +62,14 @@ namespace DHIcarus
                 bool owned;
                 try { owned = mutex.WaitOne(updated ? 15000 : 0); }
                 catch (AbandonedMutexException) { owned = true; }
-                if (!owned) return;
+                if (!owned)
+                {
+                    if (drop.HasValue) Summon.Send(drop.Value);
+                    return;
+                }
                 Settings.Load();
                 Theme.Apply();
-                Application.Run(new PetContext(updated, args.Contains("--installed")));
+                Application.Run(new PetContext(updated, args.Contains("--installed"), drop));
                 mutex.ReleaseMutex();
             }
         }

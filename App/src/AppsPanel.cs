@@ -171,11 +171,11 @@ namespace DHIcarus
                     tile.Done = t;
                     if (pet != null && !pet.IsDisposed) pet.Cheer();
                 }
-                else Fail(tile, Settings.T("did not finish", "niet afgerond"));
+                else Fail(tile, Settings.T("did not finish", "niet afgerond", "pas terminé", "nicht abgeschlossen"));
             }
             catch (Exception e)
             {
-                Fail(tile, e is System.Net.WebException ? Settings.T("no connection", "geen verbinding") : e.Message);
+                Fail(tile, e is System.Net.WebException ? Settings.T("no connection", "geen verbinding", "pas de connexion", "keine Verbindung") : e.Message);
             }
             finally
             {
@@ -239,20 +239,20 @@ namespace DHIcarus
             {
                 int busy = 0, updates = 0;
                 foreach (var x in tiles) { if (x.Busy) busy++; else if (x.App.UpdateAvailable) updates++; }
-                if (busy > 0) return Settings.T("Working on it…", "Bezig…");
-                if (updates > 0) return updates == 1 ? Settings.T("1 update", "1 update") : updates + Settings.T(" updates", " updates");
+                if (busy > 0) return Settings.T("Working on it…", "Bezig…", "En cours…", "Wird bearbeitet…");
+                if (updates > 0) return updates == 1 ? Settings.T("1 update", "1 update", "1 mise à jour", "1 Update") : updates + Settings.T(" updates", " updates", " mises à jour", " Updates");
                 return "Group DH apps";
             }
             var app = tile.App;
             string name = app.Name + "  ·  ";
-            if (tile.Waiting) return name + Settings.T("Waiting…", "Wachten…");
-            if (tile.Busy) return name + (tile.Progress >= 0 ? tile.Progress + "%" : Settings.T("Installing…", "Installeren…"));
+            if (tile.Waiting) return name + Settings.T("Waiting…", "Wachten…", "En attente…", "Wartet…");
+            if (tile.Busy) return name + (tile.Progress >= 0 ? tile.Progress + "%" : Settings.T("Installing…", "Installeren…", "Installation…", "Wird installiert…"));
             if (t - tile.Failed < 6 && tile.Error != null) return name + tile.Error;
-            if (t - tile.Done < 3) return name + Settings.T("Ready", "Klaar");
-            if (app.UpdateAvailable) return name + Settings.T("Update to v", "Bijwerken naar v") + app.Latest.Version;
-            if (!app.IsInstalled) return name + Settings.T("Install", "Installeren");
+            if (t - tile.Done < 3) return name + Settings.T("Ready", "Klaar", "Prêt", "Fertig");
+            if (app.UpdateAvailable) return name + Settings.T("Update to v", "Bijwerken naar v", "Mettre à jour vers v", "Aktualisieren auf v") + app.Latest.Version;
+            if (!app.IsInstalled) return name + Settings.T("Install", "Installeren", "Installer", "Installieren");
             if (app.Self) return name + "v" + app.Installed;
-            return name + Settings.T("Open", "Openen");
+            return name + Settings.T("Open", "Openen", "Ouvrir", "Öffnen");
         }
 
         Color CaptionColor()

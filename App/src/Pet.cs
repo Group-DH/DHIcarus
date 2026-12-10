@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace DHIcarus
 {
-    enum Mode { Walk, Idle, Think, Sleep, Drag, Fall, Climb, Hang, Peek, Code, Chat }
+    enum Mode { Walk, Idle, Think, Sleep, Drag, Fall, Climb, Hang, Peek, Code, Chat, Ride }
 
     sealed class Pet : LayeredForm
     {
@@ -19,6 +19,8 @@ namespace DHIcarus
         const double FootU = OY + FloorU, MidU = OX + 60, HalfU = 47, HeadU = OY + 11;
 
         public event Action RightClicked, DoubleClicked;
+        public event Action<string, bool> FileDropped;
+        public bool Tired, Hot, Offline;
 
         static readonly List<Ledge> None = new List<Ledge>();
 
@@ -43,7 +45,13 @@ namespace DHIcarus
         int planSide;
         IntPtr wall;
         CodeRun code;
-        Pet partner;
+        Pet partner, tagOther, mount;
+        bool tagChasing, carrying;
+        Prop holdProp = Prop.None;
+        string holdText;
+        Action holdClick;
+        double holdUntil, thumbUntil = -9, worriedUntil = -9, fiveStart = -9, confettiStart = -9, confettiUntil = -9, partyUntil = -9, tagPause, rideFromX, rideFromY;
+        int handSide = 1;
 
         public Pet(float size, Random rnd)
         {
@@ -59,6 +67,7 @@ namespace DHIcarus
             y = Math.Max(area.Top, area.Bottom - h - 320 * dpi);
             Bounds = new Rectangle((int)x, (int)y, w, h);
             Cursor = DhCursors.Grab;
+            AllowDrop = true;
             blinkAt = 1.5 + rnd.NextDouble() * 3;
             nextChat = 60 + rnd.NextDouble() * 120;
             Allocate(w, h);
@@ -75,6 +84,9 @@ namespace DHIcarus
         public bool Dragged { get { return mode == Mode.Drag; } }
         public double HeadTop { get { return y + (HeadU + pose.OffY) * scale; } }
         public Rectangle Rect { get { return new Rectangle((int)x, (int)y, w, h); } }
+        public bool Tagging { get { return tagOther != null; } }
+        public bool Carrying { get { return carrying; } }
+        public bool Attending { get { return attending; } }
 
         bool Grounded
         {
@@ -83,7 +95,7 @@ namespace DHIcarus
 
         public bool Free
         {
-            get { return !hidden && (mode == Mode.Walk || mode == Mode.Idle) && plan == null && jump == null && code == null && partner == null && !pressed && !attending; }
+            get { return !hidden && (mode == Mode.Walk || mode == Mode.Idle) && plan == null && jump == null && code == null && partner == null && !pressed && !attending && tagOther == null && mount == null && !carrying; }
         }
 
         public void ApplySize(float size)
@@ -124,7 +136,7 @@ namespace DHIcarus
 
         public void Say(string text, double seconds = 3.6)
         {
-            if (code != null || hidden || attending || string.IsNullOrEmpty(text)) return;
+            if (code != null || hidden || attending || LayeredForm.Paused || string.IsNullOrEmpty(text)) return;
             bubble.Say(text);
             sayUntil = t + seconds;
         }
@@ -170,6 +182,144 @@ namespace DHIcarus
             jump = null;
             happyStart = t;
             SetMode(Mode.Idle, 2);
+        }
+
+        void Speak(string text, double seconds)
+        {
+            if (Settings.Talk) Say(text, seconds);
+        }
+
+        public void Hold(Prop prop, string text, double seconds, Action click)
+        {
+            holdProp = prop;
+            holdText = text;
+            holdUntil = t + seconds;
+            holdClick = click;
+        }
+
+        public void Unhold(Prop prop)
+        {
+            if (holdProp != prop) return;
+            holdProp = Prop.None;
+            holdClick = null;
+        }
+
+        public bool Holding(Prop prop)
+        {
+            return holdProp == prop && t < holdUntil;
+        }
+
+        public void Thumbs(bool ok)
+        {
+            handSide = dir;
+            if (ok)
+            {
+                thumbUntil = t + 2.6;
+                happyStart = t;
+            }
+            else worriedUntil = t + 3.2;
+        }
+
+        public void HighFive(int side)
+        {
+            handSide = side;
+            fiveStart = t;
+            happyStart = t + 0.2;
+        }
+
+        public void Celebrate(double seconds)
+        {
+            confettiStart = t;
+            confettiUntil = t + seconds;
+            happyStart = t;
+        }
+
+        public bool Party(double seconds)
+        {
+            if (!Grounded || mode == Mode.Code || mode == Mode.Chat || attending || hidden) return false;
+            partyUntil = t + seconds;
+            Celebrate(seconds);
+            SetMode(Mode.Idle, seconds);
+            return true;
+        }
+
+        public void StartTag(Pet other, bool chasing)
+        {
+            tagOther = other;
+            tagChasing = chasing;
+            tagPause = t + (chasing ? 0.9 : 0);
+            plan = null;
+            jump = null;
+            if (!chasing) dir = other.Cx > Cx ? -1 : 1;
+            SetMode(Mode.Walk, 999);
+        }
+
+        public void SwapTag()
+        {
+            tagChasing = !tagChasing;
+            tagPause = t + (tagChasing ? 0.9 : 0.15);
+        }
+
+        public void EndTag()
+        {
+            if (tagOther == null) return;
+            tagOther = null;
+            if (mode == Mode.Walk) SetMode(Mode.Idle, 1.2 + rnd.NextDouble());
+        }
+
+        public void ClimbOn(Pet other)
+        {
+            mount = other;
+            other.carrying = true;
+            other.plan = null;
+            other.jump = null;
+            if (other.Grounded) other.SetMode(Mode.Idle, 2);
+            plan = null;
+            jump = null;
+            meetUntil = t + 20;
+            SetMode(Mode.Walk, 999);
+        }
+
+        public void DropFrom(Point from)
+        {
+            if (attending) return;
+            EndTag();
+            EndRide();
+            var area = Screen.FromPoint(from).Bounds;
+            x = Math.Max(area.Left - OX * scale, Math.Min(area.Right - (OX + 120) * scale, from.X - MidU * scale));
+            y = Math.Max(area.Top - HeadU * scale, from.Y - HeadU * scale);
+            Location = new Point((int)x, (int)y);
+            ground = null;
+            vx = 0;
+            vy = 40 * scale;
+            SetMode(Mode.Fall, 0);
+            ballistic = true;
+            shouted = true;
+        }
+
+        void EndRide()
+        {
+            if (mount != null) mount.carrying = false;
+            mount = null;
+        }
+
+        bool JumpUp()
+        {
+            double foot = FootY, cx = Cx;
+            Ledge best = null;
+            double bestX = 0;
+            foreach (var l in ledges)
+            {
+                double margin = Math.Min(30 * scale, (l.Right - l.Left) / 2.0);
+                double tx = Clamp(cx, l.Left + margin, l.Right - margin);
+                double up = foot - l.Y;
+                if (up < 30 * scale || up > 380 * scale || Math.Abs(tx - cx) > 520 * scale) continue;
+                if (best == null || l.Y < best.Y) { best = l; bestX = tx; }
+            }
+            if (best == null) return false;
+            dir = bestX >= cx ? 1 : -1;
+            Launch(best, bestX);
+            return true;
         }
 
         public void EndMeet(bool happy)
@@ -218,8 +368,34 @@ namespace DHIcarus
             if (mode == Mode.Drag) Release(); else Poke();
         }
 
+        protected override void OnDragEnter(DragEventArgs e)
+        {
+            base.OnDragEnter(e);
+            bool files = e.Data.GetDataPresent(DataFormats.FileDrop) && !attending;
+            e.Effect = files ? DragDropEffects.Copy : DragDropEffects.None;
+            if (!files) return;
+            happyStart = t;
+            Speak(Quips.DropHint(), 1.6);
+        }
+
+        protected override void OnDragOver(DragEventArgs e)
+        {
+            base.OnDragOver(e);
+            e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) && !attending ? DragDropEffects.Copy : DragDropEffects.None;
+        }
+
+        protected override void OnDragDrop(DragEventArgs e)
+        {
+            base.OnDragDrop(e);
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || files.Length == 0 || attending) return;
+            happyStart = t;
+            if (FileDropped != null) FileDropped(files[0], (e.KeyState & 4) != 0);
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            EndRide();
             bubble.Close();
             base.OnFormClosed(e);
         }
@@ -240,6 +416,17 @@ namespace DHIcarus
             lastClick = t;
             openAppsAt = clicks == 2 ? t + 0.3 : -1;
             if (attending) return;
+            if (clicks == 1 && holdClick != null && t < holdUntil)
+            {
+                var click = holdClick;
+                holdProp = Prop.None;
+                holdClick = null;
+                clicks = 0;
+                openAppsAt = -1;
+                happyStart = t;
+                click();
+                return;
+            }
             if (clicks >= 5)
             {
                 clicks = 0;
@@ -282,6 +469,12 @@ namespace DHIcarus
                 if (partner != null) partner = null;
             }
             if (next != Mode.Fall) ballistic = false;
+            if (next == Mode.Drag || next == Mode.Fall || next == Mode.Climb || next == Mode.Sleep)
+            {
+                carrying = false;
+                if (tagOther != null && next != Mode.Fall) tagOther = null;
+                if (mount != null && next != Mode.Fall) EndRide();
+            }
             Cursor = next == Mode.Drag ? DhCursors.Grabbing : DhCursors.Grab;
             if (next == Mode.Sleep || next == Mode.Think || next == Mode.Code) plan = null;
             mode = next;
@@ -476,7 +669,7 @@ namespace DHIcarus
                     hidden = fullscreen;
                     if (hidden) { Hide(); bubble.Clear(); sayUntil = -1; } else Show();
                 }
-                if (!hidden)
+                if (!hidden && !carrying)
                 {
                     KeepOnTop();
                     bubble.KeepOnTop();
@@ -567,9 +760,54 @@ namespace DHIcarus
                     else if (foot >= area.Bottom) Land(area.Bottom, null);
                     break;
                 }
+                case Mode.Ride:
+                {
+                    if (mount == null || mount.IsDisposed || mount.Hidden || mount.Dragged || !mount.carrying)
+                    {
+                        EndRide();
+                        Drop();
+                        break;
+                    }
+                    double tx = mount.Cx - MidU * scale, ty = mount.HeadTop + 3 * scale - FootU * scale;
+                    double k = Math.Min(1, modeTime / 0.4), e = k * k * (3 - 2 * k);
+                    x = rideFromX + (tx - rideFromX) * e;
+                    y = rideFromY + (ty - rideFromY) * e - Math.Sin(Math.PI * k) * 40 * scale;
+                    if (k >= 1 && modeTime - 0.4 < dt) Speak(Quips.RideView(), 2.2);
+                    if (modeTime > modeDur)
+                    {
+                        var below = mount;
+                        EndRide();
+                        below.Cheer();
+                        if (Settings.Roam && JumpUp()) Speak(Quips.RideThanks(), 2);
+                        else Hop(rnd.Next(2) == 0 ? -1 : 1);
+                    }
+                    break;
+                }
                 case Mode.Walk:
                 {
-                    if (partner != null)
+                    if (tagOther != null)
+                    {
+                        if (tagOther.IsDisposed || tagOther.tagOther != this || tagOther.Surface != Surface) { EndTag(); break; }
+                        if (t < tagPause) break;
+                        double gap = tagOther.Cx - Cx;
+                        dir = tagChasing ? (gap >= 0 ? 1 : -1) : (gap >= 0 ? -1 : 1);
+                    }
+                    else if (mount != null)
+                    {
+                        double gap = mount.Cx - Cx;
+                        if (mount.IsDisposed || !mount.carrying || mount.Surface != Surface || !mount.Grounded || t > meetUntil) { EndRide(); SetMode(Mode.Idle, 1); break; }
+                        dir = gap >= 0 ? 1 : -1;
+                        if (Math.Abs(gap) <= 30 * scale)
+                        {
+                            rideFromX = x;
+                            rideFromY = y;
+                            ground = null;
+                            KeepOnTop();
+                            SetMode(Mode.Ride, 3.5 + rnd.NextDouble() * 3);
+                            break;
+                        }
+                    }
+                    else if (partner != null)
                     {
                         double gap = partner.Cx - Cx;
                         if (partner.Partner != this || t > meetUntil || partner.Surface != Surface) { EndMeet(false); break; }
@@ -594,15 +832,18 @@ namespace DHIcarus
                         }
                         else dir = gap > 0 ? 1 : -1;
                     }
-                    x += dir * 62 * scale * dt;
-                    walkPhase += dt * 11;
+                    double speed = tagOther != null ? (tagChasing ? 1.9 : 1.5) : Tired ? 0.6 : 1;
+                    x += dir * 62 * scale * dt * speed;
+                    walkPhase += dt * 11 * speed;
                     double cx = Cx;
                     if (cx <= lo || cx >= hi)
                     {
                         x += Clamp(cx, lo, hi) - cx;
                         int edge = cx <= lo ? -1 : 1;
                         plan = null;
-                        if (partner != null) EndMeet(false);
+                        if (tagOther != null) dir = -edge;
+                        else if (mount != null) { EndRide(); dir = -edge; }
+                        else if (partner != null) EndMeet(false);
                         else if (ground == null)
                         {
                             if (Settings.Roam && rnd.NextDouble() < 0.3) BeginClimb(IntPtr.Zero, edge, area);
@@ -614,8 +855,8 @@ namespace DHIcarus
                             SetMode(Mode.Peek, 0.9 + rnd.NextDouble() * 0.9);
                         }
                     }
-                    else if (plan == null && partner == null && near < 120 && recent && modeTime > 0.4) SetMode(Mode.Idle, 2 + rnd.NextDouble() * 2);
-                    else if (plan == null && partner == null && modeTime > modeDur) NextMode(area, lo, hi);
+                    else if (plan == null && partner == null && tagOther == null && mount == null && near < 120 && recent && modeTime > 0.4) SetMode(Mode.Idle, 2 + rnd.NextDouble() * 2);
+                    else if (plan == null && partner == null && tagOther == null && mount == null && modeTime > modeDur) NextMode(area, lo, hi);
                     break;
                 }
                 case Mode.Climb:
@@ -697,7 +938,7 @@ namespace DHIcarus
                     }
                     break;
                 default:
-                    if (mode == Mode.Idle && ((near < 120 && recent && jump == null) || attending)) modeDur = Math.Max(modeDur, modeTime + 0.5);
+                    if (mode == Mode.Idle && ((near < 120 && recent && jump == null) || attending || carrying)) modeDur = Math.Max(modeDur, modeTime + 0.5);
                     if (modeTime > modeDur) NextMode(area, lo, hi);
                     break;
             }
@@ -883,8 +1124,45 @@ namespace DHIcarus
             pose.Expression = dizzy ? Expr.Dizzy : happy ? Expr.Happy : Expr.Normal;
             pose.Z = mode == Mode.Sleep ? (float)t : -1;
             pose.Laptop = mode == Mode.Code;
+            bool occupied = mode == Mode.Code || mode == Mode.Climb || mode == Mode.Hang || mode == Mode.Sleep || mode == Mode.Ride || attending;
+            if (holdProp != Prop.None && t >= holdUntil) { holdProp = Prop.None; holdClick = null; }
+            var prop = Prop.None;
+            if (!occupied)
+            {
+                if (holdProp != Prop.None) prop = holdProp;
+                else if (Hot && Grounded) prop = Prop.Fan;
+                else if (Offline && (mode == Mode.Idle || mode == Mode.Peek || mode == Mode.Think)) prop = Prop.Cable;
+            }
+            pose.Prop = prop;
+            pose.PropText = prop == holdProp ? holdText : null;
+            pose.PropPhase = (float)t;
+            pose.Sweat = (Tired || Hot) && mode != Mode.Sleep;
+            if (Tired && pose.Expression == Expr.Normal) pose.EyeOpen *= 0.62f;
+            if (t < worriedUntil && pose.Expression == Expr.Normal) pose.Expression = Expr.Worried;
+            float hand = 0;
+            bool thumb = false;
+            if (t < thumbUntil)
+            {
+                double left = thumbUntil - t;
+                hand = (float)Math.Min(1, Math.Min(2.6 - left, left) / 0.25);
+                thumb = true;
+            }
+            else
+            {
+                double fp = t - fiveStart;
+                if (fp >= 0 && fp < 1.15) hand = (float)(fp < 0.25 ? fp / 0.25 : fp < 0.9 ? 1 : 1 - (fp - 0.9) / 0.25);
+            }
+            pose.HandUp = occupied ? 0 : hand;
+            pose.Thumb = thumb;
+            pose.HandSide = handSide;
+            pose.Confetti = t < confettiUntil ? (float)(t - confettiStart) : -1;
+            if (t < partyUntil && Grounded)
+            {
+                pose.OffY -= (float)(Math.Abs(Math.Sin(t * 9)) * 6);
+                pose.Lean += (float)(Math.Sin(t * 4.5) * 8);
+            }
             pose.Outline = 1.2f * dpi / scale;
-            pose.Shadow = airborne || mode == Mode.Climb ? 0 : 0.2f;
+            pose.Shadow = airborne || mode == Mode.Climb || mode == Mode.Ride ? 0 : 0.2f;
             pose.ShadowScale = Math.Max(0.6f, 1 + pose.OffY / 40);
         }
 

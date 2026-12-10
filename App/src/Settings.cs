@@ -24,15 +24,30 @@ namespace DHIcarus
         public static string Name = "";
         public static string Theme = "light";
         public static string Language = "en";
+        public static string Birthday = "";
+        public static int CelebratedYear;
 
         public static readonly string SharedFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Group DH");
         public const string SharedThemeFile = "theme.json";
 
+        public static readonly string[] Languages = { "en", "nl", "fr", "de" };
+
         public static bool Dutch { get { return Language == "nl"; } }
 
-        public static string T(string english, string dutch)
+        public static string NormalizeLanguage(string value)
         {
-            return Dutch ? dutch : english;
+            return Array.IndexOf(Languages, value) >= 0 ? value : "en";
+        }
+
+        public static string T(string english, string dutch, string french, string german)
+        {
+            switch (Language)
+            {
+                case "nl": return dutch;
+                case "fr": return french;
+                case "de": return german;
+                default: return english;
+            }
         }
 
         public static void Load()
@@ -53,7 +68,35 @@ namespace DHIcarus
             Name = (key.GetValue("Name") as string ?? "").Trim();
             string theme = key.GetValue("Theme") as string;
             Theme = theme == "dark" || theme == "system" ? theme : "light";
-            Language = key.GetValue("Language") as string == "nl" ? "nl" : "en";
+            Language = NormalizeLanguage(key.GetValue("Language") as string);
+            Birthday = ParseBirthday(key.GetValue("Birthday") as string) ?? "";
+            CelebratedYear = ReadInt(key, "CelebratedYear", 0);
+        }
+
+        public static string ParseBirthday(string text)
+        {
+            var match = Regex.Match(text ?? "", @"^\s*(\d{1,2})\s*[-/.\s]\s*(\d{1,2})\s*$");
+            if (!match.Success) return null;
+            int day = int.Parse(match.Groups[1].Value), month = int.Parse(match.Groups[2].Value);
+            if (month < 1 || month > 12 || day < 1 || day > DateTime.DaysInMonth(2024, month)) return null;
+            return day.ToString("00") + "-" + month.ToString("00");
+        }
+
+        public static DateTime? BirthdayDate
+        {
+            get
+            {
+                if (Birthday.Length != 5) return null;
+                int day = int.Parse(Birthday.Substring(0, 2)), month = int.Parse(Birthday.Substring(3, 2));
+                int year = DateTime.Today.Year;
+                if (month == 2 && day == 29 && !DateTime.IsLeapYear(year)) year = 2024;
+                return new DateTime(year, month, day);
+            }
+        }
+
+        public static bool IsBirthday(DateTime day)
+        {
+            return Birthday.Length == 5 && Birthday == day.ToString("dd-MM");
         }
 
         public static string ReadSharedTheme()
@@ -99,6 +142,8 @@ namespace DHIcarus
                 key.SetValue("Name", Name ?? "", RegistryValueKind.String);
                 key.SetValue("Theme", Theme, RegistryValueKind.String);
                 key.SetValue("Language", Language, RegistryValueKind.String);
+                key.SetValue("Birthday", Birthday ?? "", RegistryValueKind.String);
+                key.SetValue("CelebratedYear", CelebratedYear, RegistryValueKind.DWord);
             }
         }
 

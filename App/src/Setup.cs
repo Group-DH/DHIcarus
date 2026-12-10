@@ -72,7 +72,7 @@ namespace DHIcarus
             }
         }
 
-        public static void Install(string name, bool autostart, bool desktop)
+        public static void Install(string name, string birthday, bool autostart, bool desktop)
         {
             StopRunning();
             Directory.CreateDirectory(Dir);
@@ -106,6 +106,7 @@ namespace DHIcarus
             {
                 Settings.Load();
                 Settings.Name = name.Trim();
+                Settings.Birthday = birthday ?? "";
                 Settings.Save();
             }
             Settings.SetAutostart(autostart, Exe);
@@ -115,7 +116,7 @@ namespace DHIcarus
         {
             bool autostart = Settings.Autostart;
             WaitForExit(15000);
-            Install(null, autostart, HasDesktopShortcut);
+            Install(null, null, autostart, HasDesktopShortcut);
         }
 
         public static void Uninstall(bool quiet)
@@ -162,6 +163,7 @@ namespace DHIcarus
     sealed class SetupForm : DhDialog
     {
         readonly DhInput name = new DhInput();
+        readonly DhDatePicker birthday = new DhDatePicker();
         readonly DhSwitch autostart, desktop;
         readonly DhButton install, cancel;
         readonly Label error;
@@ -189,25 +191,33 @@ namespace DHIcarus
             name.Box.MaxLength = 32;
             name.Box.AccessibleName = "Your name";
             name.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } };
+            var askBirthday = MakeLabel("Your birthday (optional)", Theme.SemiboldFont(14), Theme.Text);
+            askBirthday.SetBounds(pad, Theme.S(190), inner, Theme.S(22));
+            birthday.SetBounds(pad, Theme.S(216), Theme.S(200), Theme.S(38));
+            birthday.Value = Settings.BirthdayDate;
+            birthday.AccessibleName = "Your birthday";
+            birthday.Placeholder = "Pick your birthday";
+            var hint = MakeLabel("Icarus will celebrate with you", Theme.UiFont(12.5f), Theme.Muted);
+            hint.SetBounds(pad + Theme.S(212), Theme.S(226), inner - Theme.S(212), Theme.S(20));
             error = MakeLabel("", Theme.UiFont(12.5f), Theme.Danger);
-            error.SetBounds(pad, Theme.S(178), inner, Theme.S(20));
+            error.SetBounds(pad, Theme.S(258), inner, Theme.S(20));
 
             autostart = new DhSwitch("Start when Windows starts", !update || Settings.Autostart);
-            autostart.SetBounds(pad, Theme.S(202), inner, Theme.S(34));
+            autostart.SetBounds(pad, Theme.S(282), inner, Theme.S(34));
             desktop = new DhSwitch("Shortcut on the desktop", !update || Installer.HasDesktopShortcut);
-            desktop.SetBounds(pad, Theme.S(238), inner, Theme.S(34));
+            desktop.SetBounds(pad, Theme.S(318), inner, Theme.S(34));
 
             install = new DhButton(update ? "Update" : "Install", true);
             install.Width = Math.Max(Theme.S(120), install.PreferredWidth());
             cancel = new DhButton("Cancel", false);
             cancel.Width = Math.Max(Theme.S(110), cancel.PreferredWidth());
-            int by2 = Theme.S(296);
+            int by2 = Theme.S(376);
             install.Location = new Point(width - pad - install.Width, by2);
             cancel.Location = new Point(install.Left - Theme.S(10) - cancel.Width, by2);
             install.Click += (s, e) => Go();
             cancel.Click += (s, e) => Close();
 
-            Controls.AddRange(new Control[] { title, by, ask, name, error, autostart, desktop, cancel, install });
+            Controls.AddRange(new Control[] { title, by, ask, name, askBirthday, birthday, hint, error, autostart, desktop, cancel, install });
             ClientSize = new Size(width, by2 + install.Height + pad);
             AddTitleBar();
             AcceptButton = null;
@@ -244,12 +254,13 @@ namespace DHIcarus
                 name.Box.Focus();
                 return;
             }
+            string day = birthday.Value.HasValue ? birthday.Value.Value.ToString("dd-MM") : "";
             install.Enabled = cancel.Enabled = false;
             install.Text = "Installing…";
             Cursor = DhCursors.Wait;
             try
             {
-                Installer.Install(value, autostart.On, desktop.On);
+                Installer.Install(value, day, autostart.On, desktop.On);
                 Done = true;
                 Close();
             }

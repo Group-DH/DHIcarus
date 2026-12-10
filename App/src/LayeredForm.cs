@@ -23,7 +23,6 @@ namespace DHIcarus
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            TopMost = true;
         }
 
         protected virtual int ExtraExStyle { get { return 0; } }
@@ -35,7 +34,7 @@ namespace DHIcarus
             get
             {
                 var cp = base.CreateParams;
-                cp.ExStyle |= 0x80000 | 0x80 | ExtraExStyle;
+                cp.ExStyle |= 0x80000 | 0x80 | 0x8 | 0x08000000 | ExtraExStyle;
                 return cp;
             }
         }
@@ -90,9 +89,11 @@ namespace DHIcarus
             Native.ReleaseDC(IntPtr.Zero, screen);
         }
 
+        public static bool Paused;
+
         public void KeepOnTop()
         {
-            if (IsHandleCreated && Visible) Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10);
+            if (!Paused && IsHandleCreated && Visible) Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)

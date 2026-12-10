@@ -190,8 +190,8 @@ namespace DHIcarus
                     case "moon":
                         using (var path = new GraphicsPath())
                         {
-                            path.AddArc(4, 4, 16, 16, -60, 300);
-                            path.AddArc(9, 2.5f, 12, 12, 150, -175);
+                            path.AddArc(4, 4, 16, 16, 11.98f, 246f);
+                            path.AddArc(9.5f, 0.5f, 14, 14, 208.4f, -146.8f);
                             path.CloseFigure();
                             g.DrawPath(p, path);
                         }

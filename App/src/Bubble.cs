@@ -185,7 +185,7 @@ namespace DHIcarus
                 if (!code.ShowResult)
                 {
                     string dots3 = new string('.', 1 + (int)(code.Running * 6) % 3);
-                    using (var b = new SolidBrush(Theme.Muted)) g.DrawString(Settings.T("running", "uitvoeren") + dots3, codeFont, b, left, y, mono);
+                    using (var b = new SolidBrush(Theme.Muted)) g.DrawString(Settings.T("running", "uitvoeren", "exécution", "läuft") + dots3, codeFont, b, left, y, mono);
                 }
                 else
                 {

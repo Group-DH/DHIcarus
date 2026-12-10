@@ -30,7 +30,7 @@ namespace DHIcarus
     sealed class DhApp
     {
         public readonly string Name;
-        readonly string english, dutch;
+        readonly string english, dutch, french, german;
         public readonly bool Self;
         public string Exe;
         public Version Installed;
@@ -39,11 +39,13 @@ namespace DHIcarus
         public string Error;
         public Image Logo;
 
-        public DhApp(string name, string english, string dutch, bool self)
+        public DhApp(string name, string english, string dutch, string french, string german, bool self)
         {
             Name = name;
             this.english = english;
             this.dutch = dutch;
+            this.french = french;
+            this.german = german;
             Self = self;
             try
             {
@@ -53,7 +55,7 @@ namespace DHIcarus
             catch { }
         }
 
-        public string Description { get { return Settings.T(english, dutch); } }
+        public string Description { get { return Settings.T(english, dutch, french, german); } }
         public string Repo { get { return "Group-DH/" + Name; } }
         public bool IsInstalled { get { return Installed != null; } }
         public bool UpdateAvailable { get { return Latest != null && Installed != null && Latest.Version > Installed; } }
@@ -63,10 +65,10 @@ namespace DHIcarus
     {
         public static readonly DhApp[] All =
         {
-            new DhApp("DHFile", "Modern tabbed file explorer", "Moderne verkenner met tabbladen", false),
-            new DhApp("DHMail", "Mail, calendar and contacts", "Mail, agenda en contacten", false),
-            new DhApp("DHTerminal", "Terminal with every shell and WSL distro", "Terminal met elke shell en WSL-distro", false),
-            new DhApp("DHIcarus", "Icarus, your assistant on the desktop", "Icarus, je assistent op het bureaublad", true),
+            new DhApp("DHFile", "Modern tabbed file explorer", "Moderne verkenner met tabbladen", "Explorateur moderne à onglets", "Moderner Dateimanager mit Tabs", false),
+            new DhApp("DHMail", "Mail, calendar and contacts", "Mail, agenda en contacten", "Mail, agenda et contacts", "Mail, Kalender und Kontakte", false),
+            new DhApp("DHTerminal", "Terminal with every shell and WSL distro", "Terminal met elke shell en WSL-distro", "Terminal avec chaque shell et distro WSL", "Terminal mit jeder Shell und WSL-Distro", false),
+            new DhApp("DHIcarus", "Icarus, your assistant on the desktop", "Icarus, je assistent op het bureaublad", "Icarus, votre assistant sur le bureau", "Icarus, dein Assistent auf dem Desktop", true),
         };
 
         public static Version Own
@@ -161,15 +163,15 @@ namespace DHIcarus
                 catch (WebException e)
                 {
                     var response = e.Response as HttpWebResponse;
-                    app.Error = response == null ? Settings.T("no connection to GitHub", "geen verbinding met GitHub")
-                        : response.StatusCode == HttpStatusCode.NotFound ? Settings.T("no release on GitHub yet", "nog geen release op GitHub")
-                        : (int)response.StatusCode == 403 ? Settings.T("GitHub limit reached, try again later", "GitHub limiet bereikt, probeer later")
-                        : Settings.T("GitHub error ", "GitHub gaf fout ") + (int)response.StatusCode;
+                    app.Error = response == null ? Settings.T("no connection to GitHub", "geen verbinding met GitHub", "pas de connexion à GitHub", "keine Verbindung zu GitHub")
+                        : response.StatusCode == HttpStatusCode.NotFound ? Settings.T("no release on GitHub yet", "nog geen release op GitHub", "pas encore de version sur GitHub", "noch keine Version auf GitHub")
+                        : (int)response.StatusCode == 403 ? Settings.T("GitHub limit reached, try again later", "GitHub limiet bereikt, probeer later", "limite GitHub atteinte, réessayez plus tard", "GitHub-Limit erreicht, später erneut versuchen")
+                        : Settings.T("GitHub error ", "GitHub gaf fout ", "erreur GitHub ", "GitHub-Fehler ") + (int)response.StatusCode;
                     return null;
                 }
                 catch (Exception)
                 {
-                    app.Error = Settings.T("could not read the latest version", "kon de laatste versie niet lezen");
+                    app.Error = Settings.T("could not read the latest version", "kon de laatste versie niet lezen", "impossible de lire la dernière version", "neueste Version konnte nicht gelesen werden");
                     return null;
                 }
             });
@@ -253,7 +255,7 @@ namespace DHIcarus
                 if (!string.Equals(hash, release.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     File.Delete(part);
-                    throw new InvalidDataException(Settings.T("The download is damaged.", "De download is beschadigd."));
+                    throw new InvalidDataException(Settings.T("The download is damaged.", "De download is beschadigd.", "Le téléchargement est endommagé.", "Der Download ist beschädigt."));
                 }
             }
             if (File.Exists(file)) File.Delete(file);

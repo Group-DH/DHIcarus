@@ -212,7 +212,7 @@ namespace DHIcarus
             Size = new Size(Theme.S(24), Theme.S(24));
             Cursor = DhCursors.Pointer;
             AccessibleRole = AccessibleRole.PushButton;
-            AccessibleName = close ? Settings.T("Close", "Sluiten") : Settings.T("Minimize", "Minimaliseren");
+            AccessibleName = close ? Settings.T("Close", "Sluiten", "Fermer", "Schließen") : Settings.T("Minimize", "Minimaliseren", "Réduire", "Minimieren");
             TabStop = false;
         }
 
