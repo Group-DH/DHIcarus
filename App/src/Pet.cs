@@ -106,7 +106,7 @@ namespace DHIcarus
 
         public void Sleep()
         {
-            if (!Grounded || mode == Mode.Sleep) return;
+            if (!Grounded || mode == Mode.Sleep || attending) return;
             SetMode(Mode.Sleep, 40 + rnd.NextDouble() * 40);
         }
 
@@ -124,14 +124,14 @@ namespace DHIcarus
 
         public void Say(string text, double seconds = 3.6)
         {
-            if (code != null || hidden || string.IsNullOrEmpty(text)) return;
+            if (code != null || hidden || attending || string.IsNullOrEmpty(text)) return;
             bubble.Say(text);
             sayUntil = t + seconds;
         }
 
         public bool StartCode()
         {
-            if (!Grounded || mode == Mode.Code || mode == Mode.Chat) return false;
+            if (!Grounded || mode == Mode.Code || mode == Mode.Chat || attending) return false;
             if (mode == Mode.Sleep) awake = 0;
             sayUntil = -1;
             code = new CodeRun(Lines.Snippets[rnd.Next(Lines.Snippets.Length)]);
@@ -163,7 +163,9 @@ namespace DHIcarus
                 partner = null;
                 if (other.Partner == this) other.EndMeet(false);
             }
-            if (!Grounded || mode == Mode.Code) return;
+            sayUntil = -1;
+            bubble.Clear();
+            if (!Grounded) return;
             plan = null;
             jump = null;
             happyStart = t;
@@ -237,6 +239,7 @@ namespace DHIcarus
             clicks = t - lastClick < Math.Max(gap, 0.5) ? clicks + 1 : 1;
             lastClick = t;
             openAppsAt = clicks == 2 ? t + 0.3 : -1;
+            if (attending) return;
             if (clicks >= 5)
             {
                 clicks = 0;

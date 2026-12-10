@@ -48,7 +48,7 @@ namespace DHIcarus
         public PetContext(bool updated, bool installed)
         {
             invoker.CreateControl();
-            panel = new AppsPanel((pet, text) => { if (Settings.Talk && !pet.IsDisposed) pet.Say(text, 3); }, SelfUpdate);
+            panel = new AppsPanel(SelfUpdate);
             var icon = new Icon(Icon.ExtractAssociatedIcon(Application.ExecutablePath), SystemInformation.SmallIconSize);
             menu.Opening += (s, e) => { BuildMenu(); e.Cancel = false; };
             menu.Closed += (s, e) => menuTarget = null;
@@ -180,7 +180,7 @@ namespace DHIcarus
                 var pet = pets.Find(p => p.Free) ?? (pets.Count > 0 ? pets[0] : null);
                 if (pet == null || pet.Hidden) return;
                 announced.Add(key);
-                if (Settings.Talk) pet.Say(Lines.Personal(Settings.T("Psst, {name}! An update!", "Psst, {name}! Een update!")), 3);
+                pet.Cheer();
                 panel.ShowFor(pet);
                 return;
             }

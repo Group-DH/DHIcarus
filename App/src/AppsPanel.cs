@@ -10,6 +10,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace DHIcarus
@@ -22,24 +23,24 @@ namespace DHIcarus
             public RectangleF Box;
             public double Hover, Done = -9, Failed = -9;
             public int Progress = -2;
+            public bool Waiting;
             public string Error;
             public bool Busy { get { return Progress > -2; } }
         }
 
         readonly Tile[] tiles;
-        readonly Action<Pet, string> say;
         readonly Action<string> selfUpdate;
         readonly Font caption = Theme.SemiboldFont(12.5f);
         readonly Font small = Theme.UiFont(12);
         readonly float s = Theme.Dpi;
         Pet pet;
         Tile hot;
+        Task queue = Task.FromResult(true);
         double t, shownAt, lastInside, appear;
         bool closing;
 
-        public AppsPanel(Action<Pet, string> say, Action<string> selfUpdate)
+        public AppsPanel(Action<string> selfUpdate)
         {
-            this.say = say;
             this.selfUpdate = selfUpdate;
             Text = "DH apps";
             Cursor = DhCursors.Pointer;
@@ -56,6 +57,7 @@ namespace DHIcarus
 
         public void ShowFor(Pet owner)
         {
+            if (Busy && Visible && pet != null && pet != owner && !pet.IsDisposed && !pet.Hidden) return;
             if (pet != null && pet != owner && !pet.IsDisposed) pet.Attend(false);
             pet = owner;
             pet.Attend(true);
@@ -70,7 +72,7 @@ namespace DHIcarus
 
         public void Dismiss()
         {
-            if (!Visible || closing) return;
+            if (!Visible || closing || Busy) return;
             closing = true;
         }
 
@@ -87,7 +89,7 @@ namespace DHIcarus
         {
             if (!Visible || pet == null) return;
             t += dt;
-            if (pet.IsDisposed || pet.Hidden || pet.Dragged) { closing = true; appear = 0; }
+            if (pet.IsDisposed || pet.Hidden || (pet.Dragged && !Busy)) { closing = true; appear = 0; }
             appear = closing ? Math.Max(0, appear - dt * 7) : Math.Min(1, appear + dt * 6);
             if (closing && appear <= 0)
             {
@@ -103,9 +105,9 @@ namespace DHIcarus
             y = Math.Max(area.Top + 4, y) + (1 - Ease(appear)) * 10 * s;
             var bounds = new Rectangle((int)x, (int)y, SurfaceW, SurfaceH);
             bool inside = bounds.Contains(cursor) || pet.Rect.Contains(cursor);
-            if (inside) lastInside = t;
-            if (!closing && (Control.MouseButtons != MouseButtons.None && !inside)) closing = true;
-            if (!closing && !Busy && t - lastInside > 25) closing = true;
+            if (inside || Busy) lastInside = t;
+            if (!closing && !Busy && Control.MouseButtons != MouseButtons.None && !inside) closing = true;
+            if (!closing && !Busy && t - lastInside > 15) closing = true;
 
             hot = null;
             if (bounds.Contains(cursor))
@@ -130,7 +132,7 @@ namespace DHIcarus
             if (tile.Busy) return;
             if (app.IsInstalled && !app.UpdateAvailable)
             {
-                if (app.Self) { pet.Cheer(); say(pet, Settings.T("That's me!", "Dat ben ik!")); return; }
+                if (app.Self) { pet.Cheer(); return; }
                 try { Process.Start(new ProcessStartInfo(app.Exe) { UseShellExecute = true }); }
                 catch (Exception e) { Fail(tile, e.Message); return; }
                 pet.Cheer();
@@ -140,9 +142,14 @@ namespace DHIcarus
             bool install = !app.IsInstalled;
             tile.Error = null;
             tile.Progress = -1;
-            say(pet, install ? Settings.T("Installing " + app.Name + "!", "Ik installeer " + app.Name + "!") : Settings.T("Updating " + app.Name + "!", "Ik werk " + app.Name + " bij!"));
+            tile.Waiting = true;
+            var previous = queue;
+            var turn = new TaskCompletionSource<bool>();
+            queue = turn.Task;
             try
             {
+                await previous;
+                tile.Waiting = false;
                 var release = await Apps.LatestAsync(app, true);
                 if (release == null) { Fail(tile, app.Error); return; }
                 if (!install && !(release.Version > app.Installed)) { tile.Progress = -2; tile.Done = t; return; }
@@ -151,6 +158,8 @@ namespace DHIcarus
                 tile.Progress = -1;
                 if (app.Self)
                 {
+                    turn.TrySetResult(true);
+                    while (Array.Exists(tiles, x => x != tile && x.Busy)) await Task.Delay(300);
                     selfUpdate(file);
                     return;
                 }
@@ -160,13 +169,18 @@ namespace DHIcarus
                 if (app.IsInstalled && app.Installed >= release.Version)
                 {
                     tile.Done = t;
-                    if (pet != null && !pet.IsDisposed) { pet.Cheer(); say(pet, app.Name + Settings.T(" is ready!", " is klaar!")); }
+                    if (pet != null && !pet.IsDisposed) pet.Cheer();
                 }
                 else Fail(tile, Settings.T("did not finish", "niet afgerond"));
             }
             catch (Exception e)
             {
                 Fail(tile, e is System.Net.WebException ? Settings.T("no connection", "geen verbinding") : e.Message);
+            }
+            finally
+            {
+                tile.Waiting = false;
+                turn.TrySetResult(true);
             }
         }
 
@@ -231,6 +245,7 @@ namespace DHIcarus
             }
             var app = tile.App;
             string name = app.Name + "  ·  ";
+            if (tile.Waiting) return name + Settings.T("Waiting…", "Wachten…");
             if (tile.Busy) return name + (tile.Progress >= 0 ? tile.Progress + "%" : Settings.T("Installing…", "Installeren…"));
             if (t - tile.Failed < 6 && tile.Error != null) return name + tile.Error;
             if (t - tile.Done < 3) return name + Settings.T("Ready", "Klaar");

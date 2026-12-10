@@ -139,13 +139,20 @@ namespace DHIcarus
 
         public static Task<Release> LatestAsync(DhApp app, bool fresh)
         {
-            if (!fresh && app.Latest != null && DateTime.UtcNow - app.CheckedAt < TimeSpan.FromMinutes(10))
+            if (!fresh && app.Latest != null && DateTime.UtcNow - app.CheckedAt < TimeSpan.FromMinutes(3))
                 return Task.FromResult(app.Latest);
             return Task.Run(() =>
             {
                 try
                 {
-                    var release = Latest(app);
+                    Release release;
+                    try { release = Latest(app); }
+                    catch (WebException e)
+                    {
+                        var response = e.Response as HttpWebResponse;
+                        if (response == null || response.StatusCode == HttpStatusCode.NotFound) throw;
+                        release = LatestFromSite(app);
+                    }
                     app.Latest = release;
                     app.CheckedAt = DateTime.UtcNow;
                     app.Error = null;
@@ -195,6 +202,24 @@ namespace DHIcarus
                     break;
                 }
             if (release.Version == null || release.Url == null) throw new FormatException();
+            return release;
+        }
+
+        static Release LatestFromSite(DhApp app)
+        {
+            var request = (HttpWebRequest)WebRequest.Create("https://github.com/" + app.Repo + "/releases/latest");
+            request.Method = "HEAD";
+            request.AllowAutoRedirect = false;
+            request.UserAgent = "DHIcarus";
+            string location;
+            using (var response = (HttpWebResponse)request.GetResponse()) location = response.Headers[HttpResponseHeader.Location] ?? "";
+            var match = Regex.Match(location, @"/releases/tag/([^/?#]+)$");
+            if (!match.Success) throw new FormatException();
+            var release = new Release { Tag = Uri.UnescapeDataString(match.Groups[1].Value) };
+            release.Version = Parse(release.Tag);
+            release.Asset = app.Name + "-Setup-" + release.Tag + ".exe";
+            release.Url = "https://github.com/" + app.Repo + "/releases/download/" + release.Tag + "/" + release.Asset;
+            if (release.Version == null) throw new FormatException();
             return release;
         }
 
