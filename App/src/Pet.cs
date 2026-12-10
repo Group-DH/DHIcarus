@@ -5,47 +5,51 @@
 **/
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Windows.Forms;
 
 namespace DHIcarus
 {
-    enum Mode { Walk, Idle, Think, Sleep, Drag, Fall }
+    enum Mode { Walk, Idle, Think, Sleep, Drag, Fall, Climb, Hang, Peek, Code, Chat }
 
-    sealed class Pet : Form
+    sealed class Pet : LayeredForm
     {
         const float OX = 10, OY = 14, CW = 140, CH = 142, FloorU = 122;
+        const double FootU = OY + FloorU, MidU = OX + 60, HalfU = 47, HeadU = OY + 11;
 
-        public event Action RightClicked;
+        public event Action RightClicked, DoubleClicked;
+
+        static readonly List<Ledge> None = new List<Ledge>();
 
         readonly Random rnd;
         readonly Pose pose = new Pose();
         readonly float dpi;
+        readonly Bubble bubble = new Bubble();
         float scale;
         int w, h;
-        IntPtr memDc, dib, oldBitmap;
-        Bitmap canvas;
-        Graphics gfx;
         Mode mode = Mode.Fall;
         double x, y, vx, vy, dvx, dvy, grabX, grabY;
-        double t, modeTime, modeDur, thinkStart, thinkBase, walkPhase, stepAmp, awake;
+        double t, modeTime, modeDur, thinkStart, thinkBase, walkPhase, stepAmp, awake, climbPhase;
         double blinkAt, blinkStart = -9, happyStart = -9, dizzyStart = -9, lastClick = -9, cursorMoved = -9;
-        double squash, lean, gazeX, gazeY, bodyRot;
-        int dir = 1, clicks;
-        bool pressed, hidden;
+        double openAppsAt = -1, sayUntil = -1, nextChat, groundMoved = -9, planUntil, meetUntil;
+        double squash, lean, gazeX, gazeY, bodyRot, climbTop;
+        int dir = 1, clicks, side;
+        bool pressed, hidden, ballistic, shouted;
         Point pressAt, lastCursor;
+        List<Ledge> ledges = None;
+        Ledge ground, plan, jump;
+        double planX, jumpX;
+        int planSide;
+        IntPtr wall;
+        CodeRun code;
+        Pet partner;
 
         public Pet(float size, Random rnd)
         {
             this.rnd = rnd;
-            FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.Manual;
-            TopMost = true;
             Text = "Icarus";
-            using (var g = Graphics.FromHwnd(IntPtr.Zero)) dpi = g.DpiX / 96f;
+            dpi = Theme.Dpi;
             scale = size * dpi;
             w = (int)Math.Ceiling(CW * scale);
             h = (int)Math.Ceiling(CH * scale);
@@ -55,71 +59,51 @@ namespace DHIcarus
             y = Math.Max(area.Top, area.Bottom - h - 320 * dpi);
             Bounds = new Rectangle((int)x, (int)y, w, h);
             blinkAt = 1.5 + rnd.NextDouble() * 3;
-            CreateSurface();
+            nextChat = 60 + rnd.NextDouble() * 120;
+            Allocate(w, h);
         }
 
         public bool Sleeping { get { return mode == Mode.Sleep; } }
+        public bool Hidden { get { return hidden; } }
+        public double Cx { get { return x + MidU * scale; } }
+        public double FootY { get { return y + FootU * scale; } }
+        public float PetScale { get { return scale; } }
+        public IntPtr Surface { get { return ground == null ? IntPtr.Zero : ground.Hwnd; } }
+        public Pet Partner { get { return partner; } }
+        public bool Chatting { get { return mode == Mode.Chat; } }
 
-        protected override bool ShowWithoutActivation { get { return true; } }
-
-        protected override CreateParams CreateParams
+        bool Grounded
         {
-            get
-            {
-                var cp = base.CreateParams;
-                cp.ExStyle |= 0x80000 | 0x80;
-                return cp;
-            }
+            get { return mode == Mode.Walk || mode == Mode.Idle || mode == Mode.Think || mode == Mode.Sleep || mode == Mode.Peek || mode == Mode.Code || mode == Mode.Chat; }
         }
 
-        void CreateSurface()
+        // Free to start something new: walking or standing around, not busy with anything.
+        public bool Free
         {
-            FreeSurface();
-            var info = new Native.BITMAPINFOHEADER { biSize = 40, biWidth = w, biHeight = -h, biPlanes = 1, biBitCount = 32 };
-            IntPtr screen = Native.GetDC(IntPtr.Zero);
-            memDc = Native.CreateCompatibleDC(screen);
-            Native.ReleaseDC(IntPtr.Zero, screen);
-            IntPtr bits;
-            dib = Native.CreateDIBSection(memDc, ref info, 0, out bits, IntPtr.Zero, 0);
-            oldBitmap = Native.SelectObject(memDc, dib);
-            canvas = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, bits);
-            gfx = Graphics.FromImage(canvas);
-        }
-
-        void FreeSurface()
-        {
-            if (gfx != null) { gfx.Dispose(); gfx = null; }
-            if (canvas != null) { canvas.Dispose(); canvas = null; }
-            if (memDc != IntPtr.Zero)
-            {
-                Native.SelectObject(memDc, oldBitmap);
-                Native.DeleteObject(dib);
-                Native.DeleteDC(memDc);
-                memDc = IntPtr.Zero;
-            }
+            get { return !hidden && (mode == Mode.Walk || mode == Mode.Idle) && plan == null && jump == null && code == null && partner == null && !pressed; }
         }
 
         public void ApplySize(float size)
         {
-            double bottom = y + h, center = x + w / 2.0;
+            double foot = FootY, center = Cx;
             scale = size * dpi;
             w = (int)Math.Ceiling(CW * scale);
             h = (int)Math.Ceiling(CH * scale);
-            x = center - w / 2.0;
-            y = bottom - h;
-            CreateSurface();
+            x = center - MidU * scale;
+            y = foot - FootU * scale;
+            Allocate(w, h);
         }
 
         public void Cheer()
         {
-            if (mode == Mode.Drag || mode == Mode.Fall) return;
+            if (!Grounded || mode == Mode.Code || mode == Mode.Chat) return;
             happyStart = t;
             SetMode(Mode.Idle, 1.6);
         }
 
         public void Sleep()
         {
-            if (mode == Mode.Drag || mode == Mode.Fall || mode == Mode.Sleep) return;
+            if (!Grounded || mode == Mode.Sleep) return;
             SetMode(Mode.Sleep, 40 + rnd.NextDouble() * 40);
         }
 
@@ -133,6 +117,44 @@ namespace DHIcarus
         public void ToggleSleep()
         {
             if (mode == Mode.Sleep) Wake(); else Sleep();
+        }
+
+        public void Say(string text, double seconds = 3.6)
+        {
+            if (code != null || hidden || string.IsNullOrEmpty(text)) return;
+            bubble.Say(text);
+            sayUntil = t + seconds;
+        }
+
+        public bool StartCode()
+        {
+            if (!Grounded || mode == Mode.Code || mode == Mode.Chat) return false;
+            if (mode == Mode.Sleep) awake = 0;
+            sayUntil = -1;
+            code = new CodeRun(Lines.Snippets[rnd.Next(Lines.Snippets.Length)]);
+            bubble.ShowCode(code);
+            SetMode(Mode.Code, 999);
+            return true;
+        }
+
+        // Walk to another Icarus for a chat; the context decides what they say.
+        public void Meet(Pet other)
+        {
+            partner = other;
+            plan = null;
+            jump = null;
+            meetUntil = t + 30;
+            SetMode(Mode.Walk, 999);
+        }
+
+        public void EndMeet(bool happy)
+        {
+            partner = null;
+            if (mode == Mode.Chat || mode == Mode.Walk)
+            {
+                if (happy) happyStart = t;
+                SetMode(Mode.Idle, 1.2 + rnd.NextDouble());
+            }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -151,7 +173,11 @@ namespace DHIcarus
             base.OnMouseMove(e);
             if (!pressed || mode == Mode.Drag) return;
             var c = Cursor.Position;
-            if (Math.Abs(c.X - pressAt.X) + Math.Abs(c.Y - pressAt.Y) > 6) SetMode(Mode.Drag, 0);
+            if (Math.Abs(c.X - pressAt.X) + Math.Abs(c.Y - pressAt.Y) > 6)
+            {
+                SetMode(Mode.Drag, 0);
+                if (rnd.NextDouble() < 0.3) Say(Lines.OnThrow(rnd), 2);
+            }
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -169,7 +195,7 @@ namespace DHIcarus
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            FreeSurface();
+            bubble.Close();
             base.OnFormClosed(e);
         }
 
@@ -178,20 +204,27 @@ namespace DHIcarus
             double limit = 2600 * scale;
             vx = Clamp(dvx, -limit, limit);
             vy = Clamp(dvy, -limit, limit);
+            shouted = false;
             SetMode(Mode.Fall, 0);
         }
 
         void Poke()
         {
-            clicks = t - lastClick < 0.5 ? clicks + 1 : 1;
+            double gap = SystemInformation.DoubleClickTime / 1000.0;
+            clicks = t - lastClick < Math.Max(gap, 0.5) ? clicks + 1 : 1;
             lastClick = t;
+            openAppsAt = clicks == 2 ? t + 0.3 : -1;
             if (clicks >= 5)
             {
                 clicks = 0;
                 Dizzy();
                 return;
             }
+            if (mode == Mode.Code || mode == Mode.Chat) return;
+            if (mode == Mode.Sleep && rnd.NextDouble() < 0.5) Say(Lines.OnWake(rnd));
+            else if (clicks == 1 && rnd.NextDouble() < 0.12) Say(Lines.OnPoke(rnd), 1.8);
             happyStart = t;
+            if (mode == Mode.Climb || mode == Mode.Hang) return;
             if (mode != Mode.Idle) SetMode(Mode.Idle, 1.6);
             else modeDur = Math.Max(modeDur, modeTime + 1.6);
         }
@@ -199,30 +232,54 @@ namespace DHIcarus
         void Dizzy()
         {
             dizzyStart = t;
-            SetMode(Mode.Idle, 2.4);
+            if (Grounded) SetMode(Mode.Idle, 2.4);
         }
 
         void SetMode(Mode next, double duration)
         {
+            if (mode == Mode.Code && next != Mode.Code)
+            {
+                code = null;
+                bubble.Clear();
+            }
             if (next == Mode.Think)
             {
                 thinkBase = Math.Round(bodyRot / 60) * 60 % 360;
                 thinkStart = t;
             }
             if (next == Mode.Sleep) awake = 0;
+            if (next == Mode.Drag || next == Mode.Fall || next == Mode.Climb)
+            {
+                ground = null;
+                plan = null;
+                if (next != Mode.Fall) jump = null;
+                if (partner != null) partner = null;
+            }
+            if (next != Mode.Fall) ballistic = false;
+            if (next == Mode.Sleep || next == Mode.Think || next == Mode.Code) plan = null;
             mode = next;
             modeTime = 0;
             modeDur = duration;
         }
 
-        void NextMode()
+        void NextMode(Rectangle area, double lo, double hi)
         {
+            if (jump != null)
+            {
+                Launch(jump, jumpX);
+                return;
+            }
             double r = rnd.NextDouble();
             if (awake > 90 && r < 0.18)
             {
                 SetMode(Mode.Sleep, 25 + rnd.NextDouble() * 35);
                 return;
             }
+            r = rnd.NextDouble();
+            if (r < 0.06 && StartCode()) return;
+            if (Settings.Roam && r < 0.14 && PlanJump()) return;
+            if (Settings.Roam && r < 0.24 && PlanClimb(lo, hi)) return;
+            r = rnd.NextDouble();
             if (r < 0.6)
             {
                 if (rnd.NextDouble() < 0.4) dir = -dir;
@@ -232,17 +289,174 @@ namespace DHIcarus
             else SetMode(Mode.Think, 1.5 * (2 + rnd.Next(2)));
         }
 
-        public void Step(double dt, bool housekeeping, bool fullscreen)
+        // Find a window wall that reaches down to where Icarus stands, and walk to it.
+        bool PlanClimb(double lo, double hi)
+        {
+            double foot = FootY, cx = Cx, best = 700 * dpi;
+            Ledge pick = null;
+            double pickX = 0;
+            int pickSide = 0;
+            foreach (var l in ledges)
+            {
+                if (ground != null && l.Hwnd == ground.Hwnd) continue;
+                if (l.Y > foot - 90 * scale || l.Window.Bottom < foot - 6 || l.Right - l.Left < 70 * scale) continue;
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    if (s > 0 ? !l.LeftCorner : !l.RightCorner) continue;
+                    double ax = s > 0 ? l.Window.Left - HalfU * scale : l.Window.Right + HalfU * scale;
+                    if (ax < lo || ax > hi) continue;
+                    double d = Math.Abs(ax - cx);
+                    if (d < best)
+                    {
+                        best = d;
+                        pick = l;
+                        pickX = ax;
+                        pickSide = s;
+                    }
+                }
+            }
+            if (pick == null) return false;
+            plan = pick;
+            planX = pickX;
+            planSide = pickSide;
+            planUntil = t + 30;
+            SetMode(Mode.Walk, 999);
+            return true;
+        }
+
+        // Pick a window top within jumping distance and crouch before jumping.
+        bool PlanJump()
+        {
+            double foot = FootY, cx = Cx;
+            var options = new List<Ledge>();
+            var targets = new List<double>();
+            foreach (var l in ledges)
+            {
+                if (ground != null && l.Hwnd == ground.Hwnd && Math.Abs(l.Y - ground.Y) < 3) continue;
+                double margin = Math.Min(30 * scale, (l.Right - l.Left) / 2.0);
+                double tx = Clamp(cx, l.Left + margin, l.Right - margin);
+                double up = foot - l.Y, dx = Math.Abs(tx - cx);
+                if (up > 380 * scale || up < -700 * scale || dx > 650 * scale) continue;
+                if (dx < 10 * scale && Math.Abs(up) < 20 * scale) continue;
+                options.Add(l);
+                targets.Add(tx);
+            }
+            if (options.Count == 0) return false;
+            int i = rnd.Next(options.Count);
+            jump = options[i];
+            jumpX = targets[i];
+            dir = jumpX >= cx ? 1 : -1;
+            squash = 1;
+            SetMode(Mode.Idle, 0.28);
+            return true;
+        }
+
+        void Launch(Ledge target, double tx)
+        {
+            jump = null;
+            double g = 2600 * scale, up = FootY - target.Y;
+            double apex = Math.Max(up, 0) + 60 * scale;
+            double v0 = Math.Sqrt(2 * g * apex);
+            double time = v0 / g + Math.Sqrt(2 * (apex - up) / g);
+            ground = null;
+            vx = (tx - Cx) / time;
+            vy = -v0;
+            SetMode(Mode.Fall, 0);
+            ballistic = true;
+            shouted = true;
+        }
+
+        void Hop(int towards)
+        {
+            vx = towards * 170 * scale;
+            vy = -330 * scale;
+            SetMode(Mode.Fall, 0);
+            ballistic = true;
+            shouted = true;
+        }
+
+        void BeginClimb(IntPtr target, int towards, Rectangle area)
+        {
+            wall = target;
+            side = towards;
+            dir = towards;
+            climbTop = area.Top + area.Height * (0.2 + rnd.NextDouble() * 0.4);
+            SetMode(Mode.Climb, 0);
+            if (rnd.NextDouble() < 0.25) Say(Lines.OnClimb(rnd), 2);
+        }
+
+        void Drop()
+        {
+            ground = null;
+            vx = vy = 0;
+            SetMode(Mode.Fall, 0);
+        }
+
+        void Land(double surface, Ledge on)
+        {
+            double impact = vy / scale;
+            bool hard = impact > (ballistic ? 3200 : 1700);
+            y = surface - FootU * scale;
+            ground = on;
+            groundMoved = t;
+            vx = vy = 0;
+            if (hard)
+            {
+                squash = 1;
+                SetMode(Mode.Idle, 2.4);
+                Dizzy();
+                if (rnd.NextDouble() < 0.5) Say(Lines.OnDizzy(rnd), 2.2);
+            }
+            else
+            {
+                squash = Math.Min(1, impact / 2400);
+                SetMode(Mode.Idle, 0.6 + rnd.NextDouble());
+                if (on != null && rnd.NextDouble() < 0.12) Say(Lines.OnLedge(rnd));
+            }
+        }
+
+        // Ride along with the window Icarus stands on, and fall when it goes away or gets covered.
+        void FollowGround(bool check)
+        {
+            Rectangle r;
+            if (!Surfaces.TryBounds(ground.Hwnd, out r) || r.Top - h * 0.9 < Screen.FromRectangle(r).WorkingArea.Top)
+            {
+                Drop();
+                return;
+            }
+            if (r != ground.Window)
+            {
+                x += r.Left - ground.Window.Left;
+                ground = ground.Moved(r);
+                groundMoved = t;
+            }
+            if (check && t - groundMoved > 0.6)
+            {
+                double cx = Cx;
+                Ledge found = null;
+                foreach (var l in ledges)
+                    if (l.Hwnd == ground.Hwnd && Math.Abs(l.Y - ground.Y) <= 2 && cx >= l.Left - 2 && cx <= l.Right + 2) { found = l; break; }
+                if (found == null) Drop();
+                else ground = found;
+            }
+        }
+
+        public void Step(double dt, bool check, bool fullscreen, List<Ledge> surfaces)
         {
             if (!IsHandleCreated || IsDisposed) return;
-            if (housekeeping)
+            ledges = Settings.Roam ? surfaces : None;
+            if (check)
             {
                 if (fullscreen != hidden)
                 {
                     hidden = fullscreen;
-                    if (hidden) Hide(); else Show();
+                    if (hidden) { Hide(); bubble.Clear(); sayUntil = -1; } else Show();
                 }
-                if (!hidden) Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10);
+                if (!hidden)
+                {
+                    KeepOnTop();
+                    bubble.KeepOnTop();
+                }
             }
             if (hidden) return;
             t += dt;
@@ -256,8 +470,8 @@ namespace DHIcarus
                 cursorMoved = t;
             }
             bool recent = t - cursorMoved < 3;
-            var area = Screen.FromPoint(new Point((int)(x + w / 2.0), (int)(y + h / 2.0))).WorkingArea;
-            double floor = area.Bottom - (OY + FloorU) * scale;
+            var screen = Screen.FromPoint(new Point((int)Cx, (int)(y + h / 2.0)));
+            var area = screen.WorkingArea;
             double left = area.Left - (OX + 13) * scale;
             double right = area.Right - (OX + 107) * scale;
             double mx = cursor.X - (x + (OX + 60) * scale);
@@ -265,10 +479,31 @@ namespace DHIcarus
             double md = Math.Sqrt(mx * mx + my * my) + 0.001;
             double near = md / scale;
 
+            if (ground != null && Grounded) FollowGround(check);
+            if (ground != null && !Settings.Roam && Grounded) Drop();
+            double lo = ground != null ? ground.Left : area.Left + HalfU * scale;
+            double hi = ground != null ? ground.Right : area.Right - HalfU * scale;
+            double surface = ground != null ? ground.Y : area.Bottom;
+
             if (mode == Mode.Drag && (Control.MouseButtons & MouseButtons.Left) == 0)
             {
                 pressed = false;
                 Release();
+            }
+            if (openAppsAt > 0 && t >= openAppsAt)
+            {
+                openAppsAt = -1;
+                if (DoubleClicked != null) DoubleClicked();
+            }
+            if (sayUntil > 0 && t >= sayUntil)
+            {
+                sayUntil = -1;
+                if (code == null) bubble.Clear();
+            }
+            if (Settings.Talk && t >= nextChat)
+            {
+                nextChat = t + 150 + rnd.NextDouble() * 270;
+                if (mode == Mode.Idle || mode == Mode.Walk) Say(Lines.Chatter(rnd), 4.2);
             }
 
             switch (mode)
@@ -285,58 +520,189 @@ namespace DHIcarus
                 }
                 case Mode.Fall:
                 {
+                    double before = FootY;
                     vy += 2600 * scale * dt;
-                    vx *= Math.Max(0, 1 - 0.6 * dt);
+                    if (!ballistic) vx *= Math.Max(0, 1 - 0.6 * dt);
                     x += vx * dt;
                     y += vy * dt;
                     if (x < left) { x = left; vx = Math.Abs(vx) * 0.45; }
                     if (x > right) { x = right; vx = -Math.Abs(vx) * 0.45; }
                     double ceiling = area.Top - h * 0.3;
                     if (y < ceiling && vy < 0) { y = ceiling; vy = Math.Abs(vy) * 0.3; }
-                    if (y >= floor)
+                    if (!shouted && Math.Abs(vx) + Math.Abs(vy) > 2200 * scale)
                     {
-                        double impact = vy / scale;
-                        y = floor;
-                        vx = vy = 0;
-                        if (impact > 1700)
+                        shouted = true;
+                        if (rnd.NextDouble() < 0.5) Say(Lines.OnThrow(rnd), 1.6);
+                    }
+                    double foot = FootY, cx = Cx;
+                    Ledge hit = null;
+                    if (vy > 0)
+                        foreach (var l in ledges)
+                            if (l.Y >= before - 1 && l.Y <= foot && cx >= l.Left && cx <= l.Right && (hit == null || l.Y < hit.Y)) hit = l;
+                    if (hit != null) Land(hit.Y, hit);
+                    else if (foot >= area.Bottom) Land(area.Bottom, null);
+                    break;
+                }
+                case Mode.Walk:
+                {
+                    if (partner != null)
+                    {
+                        double gap = partner.Cx - Cx;
+                        if (partner.Partner != this || t > meetUntil || partner.Surface != Surface) { EndMeet(false); break; }
+                        dir = gap >= 0 ? 1 : -1;
+                        if (Math.Abs(gap) <= 108 * scale)
                         {
-                            squash = 1;
-                            Dizzy();
+                            SetMode(Mode.Chat, 999);
+                            break;
+                        }
+                    }
+                    else if (plan != null)
+                    {
+                        double gap = planX - Cx;
+                        if (t > planUntil) plan = null;
+                        else if (Math.Abs(gap) < 3)
+                        {
+                            x += gap;
+                            var target = plan;
+                            plan = null;
+                            BeginClimb(target.Hwnd, planSide, area);
+                            break;
+                        }
+                        else dir = gap > 0 ? 1 : -1;
+                    }
+                    x += dir * 62 * scale * dt;
+                    walkPhase += dt * 11;
+                    double cx = Cx;
+                    if (cx <= lo || cx >= hi)
+                    {
+                        x += Clamp(cx, lo, hi) - cx;
+                        int edge = cx <= lo ? -1 : 1;
+                        plan = null;
+                        if (partner != null) EndMeet(false);
+                        else if (ground == null)
+                        {
+                            if (Settings.Roam && rnd.NextDouble() < 0.3) BeginClimb(IntPtr.Zero, edge, area);
+                            else dir = -edge;
                         }
                         else
                         {
-                            squash = Math.Min(1, impact / 1700);
-                            SetMode(Mode.Idle, 0.6 + rnd.NextDouble());
+                            dir = edge;
+                            SetMode(Mode.Peek, 0.9 + rnd.NextDouble() * 0.9);
+                        }
+                    }
+                    else if (plan == null && partner == null && near < 120 && recent && modeTime > 0.4) SetMode(Mode.Idle, 2 + rnd.NextDouble() * 2);
+                    else if (plan == null && partner == null && modeTime > modeDur) NextMode(area, lo, hi);
+                    break;
+                }
+                case Mode.Climb:
+                case Mode.Hang:
+                {
+                    double wallX, top;
+                    if (wall != IntPtr.Zero)
+                    {
+                        Rectangle r;
+                        if (!Surfaces.TryBounds(wall, out r) || r.Bottom < FootY - 10 || r.Top > FootY + 4)
+                        {
+                            Drop();
+                            break;
+                        }
+                        wallX = side > 0 ? r.Left : r.Right;
+                        top = r.Top;
+                    }
+                    else
+                    {
+                        wallX = side > 0 ? area.Right : area.Left;
+                        top = climbTop;
+                    }
+                    x = wallX - side * HalfU * scale - MidU * scale;
+                    if (mode == Mode.Hang)
+                    {
+                        if (modeTime > modeDur)
+                        {
+                            vx = -side * 120 * scale;
+                            vy = -120 * scale;
+                            SetMode(Mode.Fall, 0);
+                            if (rnd.NextDouble() < 0.4) Say(Lines.OnThrow(rnd), 1.6);
+                        }
+                        break;
+                    }
+                    climbPhase += dt * 9;
+                    y -= 150 * scale * (0.5 + 0.5 * Math.Abs(Math.Sin(climbPhase / 2))) * dt;
+                    if (FootY <= top)
+                    {
+                        y = top - FootU * scale;
+                        if (wall != IntPtr.Zero)
+                        {
+                            vx = side * 260 * scale;
+                            vy = -420 * scale;
+                            SetMode(Mode.Fall, 0);
+                            ballistic = true;
+                            shouted = true;
+                        }
+                        else
+                        {
+                            SetMode(Mode.Hang, 3 + rnd.NextDouble() * 5);
+                            if (rnd.NextDouble() < 0.4) Say(Lines.OnHang(rnd));
                         }
                     }
                     break;
                 }
-                case Mode.Walk:
-                    x += dir * 62 * scale * dt;
-                    walkPhase += dt * 11;
-                    if (x <= left) { x = left; dir = 1; }
-                    if (x >= right) { x = right; dir = -1; }
-                    if (near < 120 && recent && modeTime > 0.4) SetMode(Mode.Idle, 2 + rnd.NextDouble() * 2);
-                    else if (modeTime > modeDur) NextMode();
+                case Mode.Code:
+                    code.Advance(dt, rnd);
+                    if (code.Finished)
+                    {
+                        var outcome = code.Snippet.Outcome;
+                        code = null;
+                        bubble.Clear();
+                        if (outcome == Outcome.Sleep) SetMode(Mode.Sleep, 30 + rnd.NextDouble() * 30);
+                        else if (outcome == Outcome.Think) SetMode(Mode.Think, 4.5);
+                        else if (outcome == Outcome.Dizzy) { SetMode(Mode.Idle, 2.4); Dizzy(); }
+                        else { happyStart = t; SetMode(Mode.Idle, 1.6); }
+                    }
+                    break;
+                case Mode.Chat:
+                    if (partner == null || partner.Partner != this) EndMeet(false);
+                    else dir = partner.Cx >= Cx ? 1 : -1;
+                    break;
+                case Mode.Peek:
+                    if (modeTime > modeDur)
+                    {
+                        double r = rnd.NextDouble();
+                        if (r < 0.4) { dir = -dir; SetMode(Mode.Walk, 2 + rnd.NextDouble() * 5); }
+                        else if (r < 0.85 || !PlanJump()) Hop(dir);
+                    }
                     break;
                 default:
-                    if (mode == Mode.Idle && near < 120 && recent) modeDur = Math.Max(modeDur, modeTime + 0.5);
-                    if (modeTime > modeDur) NextMode();
+                    if (mode == Mode.Idle && near < 120 && recent && jump == null) modeDur = Math.Max(modeDur, modeTime + 0.5);
+                    if (modeTime > modeDur) NextMode(area, lo, hi);
                     break;
             }
 
-            if (mode != Mode.Drag && mode != Mode.Fall)
+            if (Grounded)
             {
-                if (y < floor - 1)
+                if (ground != null) y = ground.Y - FootU * scale;
+                else if (y + FootU * scale < surface - 1)
                 {
                     vx = vy = 0;
                     SetMode(Mode.Fall, 0);
                 }
-                else y = floor;
-                x = Clamp(x, left, right);
+                else y = surface - FootU * scale;
+                if (Grounded)
+                {
+                    double cx = Cx;
+                    x += Clamp(cx, lo, hi) - cx;
+                }
             }
 
-            bool airborne = mode == Mode.Drag || mode == Mode.Fall;
+            Animate(dt, md, mx, my, near, recent);
+            Present();
+            if (bubble.Active)
+                bubble.Place(Cx, y + (HeadU + pose.OffY) * scale, x + (OX + 13) * scale, x + (OX + 107) * scale, screen.Bounds, dt);
+        }
+
+        void Animate(double dt, double md, double mx, double my, double near, bool recent)
+        {
+            bool airborne = mode == Mode.Drag || mode == Mode.Fall || mode == Mode.Hang;
             bool dizzy = t - dizzyStart < 2.0;
             bool happy = !dizzy && t - happyStart < 1.3;
 
@@ -360,6 +726,36 @@ namespace DHIcarus
                 gx = 4;
                 gy = -6;
             }
+            else if (mode == Mode.Code)
+            {
+                gx = Math.Sin(t * 1.7) * 2;
+                gy = 5;
+            }
+            else if (mode == Mode.Peek)
+            {
+                gx = dir * 6;
+                gy = 7;
+                leanTarget = dir * 9;
+            }
+            else if (mode == Mode.Climb)
+            {
+                gx = side * 2;
+                gy = -7;
+                leanTarget = side * 10;
+            }
+            else if (mode == Mode.Hang)
+            {
+                double reach = Math.Min(1, md / 220) * 8;
+                gx = mx / md * reach;
+                gy = my / md * reach;
+                leanTarget = side * 6;
+            }
+            else if (mode == Mode.Chat)
+            {
+                gx = dir * 7;
+                gy = 0;
+                leanTarget = dir * 3;
+            }
             else if (mode == Mode.Drag)
             {
                 gx = Clamp(dvx / scale * 0.004, -6, 6);
@@ -371,7 +767,7 @@ namespace DHIcarus
                 gy = vy < 0 ? -5 : 5;
                 leanTarget = Clamp(vx / scale * 0.01, -10, 10);
             }
-            else if (mode == Mode.Walk && !(near < 300 && recent))
+            else if (mode == Mode.Walk && (plan != null || partner != null || !(near < 300 && recent)))
             {
                 gx = dir * 5;
                 gy = 1;
@@ -424,6 +820,19 @@ namespace DHIcarus
                 pose.FootLX = -3;
                 pose.FootRX = 3;
             }
+            if (mode == Mode.Climb)
+            {
+                double c = Math.Sin(climbPhase);
+                pose.FootLLift = (float)(Math.Max(0, c) * 9);
+                pose.FootRLift = (float)(Math.Max(0, -c) * 9);
+                pose.FootLX = (float)(side * 3);
+                pose.FootRX = (float)(side * 3);
+                pose.OffY = (float)(-Math.Abs(c) * 2);
+            }
+            if (mode == Mode.Code && code != null && code.Typing)
+                pose.OffY = (float)(-Math.Abs(Math.Sin(t * 22)) * 1.2);
+            if (mode == Mode.Chat && partner != null && bubble.Speaking)
+                pose.OffY = (float)(-Math.Abs(Math.Sin(t * 10)) * 1.5);
             if (happy)
             {
                 double hp = (t - happyStart) / 0.6;
@@ -444,28 +853,21 @@ namespace DHIcarus
             pose.EyeOpen = (float)open;
             pose.Expression = dizzy ? Expr.Dizzy : happy ? Expr.Happy : Expr.Normal;
             pose.Z = mode == Mode.Sleep ? (float)t : -1;
+            pose.Laptop = mode == Mode.Code;
             pose.Outline = 1.2f * dpi / scale;
-            pose.Shadow = airborne ? 0 : 0.2f;
+            pose.Shadow = airborne || mode == Mode.Climb ? 0 : 0.2f;
             pose.ShadowScale = Math.Max(0.6f, 1 + pose.OffY / 40);
-            Present();
         }
 
         void Present()
         {
-            if (gfx == null) return;
-            gfx.Clear(Color.Transparent);
-            gfx.ResetTransform();
-            gfx.ScaleTransform(scale, scale);
-            gfx.TranslateTransform(OX, OY);
-            Painter.Draw(gfx, pose);
-            gfx.Flush(FlushIntention.Sync);
-            IntPtr screen = Native.GetDC(IntPtr.Zero);
-            var dst = new Native.POINT((int)Math.Round(x), (int)Math.Round(y));
-            var size = new Native.SIZE(w, h);
-            var src = new Native.POINT(0, 0);
-            var blend = new Native.BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-            Native.UpdateLayeredWindow(Handle, screen, ref dst, ref size, memDc, ref src, 0, ref blend, 2);
-            Native.ReleaseDC(IntPtr.Zero, screen);
+            if (Gfx == null) return;
+            Gfx.Clear(Color.Transparent);
+            Gfx.ResetTransform();
+            Gfx.ScaleTransform(scale, scale);
+            Gfx.TranslateTransform(OX, OY);
+            Painter.Draw(Gfx, pose);
+            Blit((int)Math.Round(x), (int)Math.Round(y));
         }
 
         static double EaseBack(double p)

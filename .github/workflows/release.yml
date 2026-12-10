@@ -38,14 +38,15 @@ jobs:
         with:
           name: DHIcarus ${{ github.ref_name }}
           generate_release_notes: true
-          files: App/release/DHIcarus-v*.exe
+          files: App/release/DHIcarus-Setup-v*.exe
           body: |
-            **Install or update:** download `DHIcarus-${{ github.ref_name }}.exe` below and double-click it. No installation is needed.
-            If DHIcarus is already running, close it first via the tray icon. Your settings are kept.
+            **Install or update:** download `DHIcarus-Setup-${{ github.ref_name }}.exe` below and double-click it. No admin rights are needed.
+            If DHIcarus is already installed, it is closed and updated in place. Your name and settings are kept.
+            Icarus can also update himself: double-click him and press **Bijwerken**.
 
       - name: Keep the files (manual run)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4
         with:
           name: DHIcarus-windows
-          path: App/release/DHIcarus-v*.exe
+          path: App/release/DHIcarus-Setup-v*.exe

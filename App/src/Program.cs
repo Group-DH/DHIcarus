@@ -5,6 +5,10 @@
 **/
 
 using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -13,17 +17,52 @@ namespace DHIcarus
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
-            bool created;
-            using (var mutex = new Mutex(true, "GroupDH.DHIcarus", out created))
+            try { Native.SetProcessDPIAware(); } catch { }
+            using (var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) Theme.Dpi = g.DpiX / 96f;
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            bool updated = args.Contains("--updated");
+            if (args.Contains("--uninstall"))
             {
-                if (!created) return;
-                try { Native.SetProcessDPIAware(); } catch { }
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new PetContext());
-                GC.KeepAlive(mutex);
+                Installer.Uninstall(args.Contains("--quiet"));
+                return;
+            }
+            if (args.Contains("--update"))
+            {
+                try
+                {
+                    Installer.Update();
+                    Process.Start(Installer.Exe, "--updated");
+                }
+                catch (Exception e)
+                {
+                    MessageBox.Show("Icarus bijwerken lukte niet: " + e.Message, "DHIcarus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                return;
+            }
+            if (Installer.IsSetupFile || args.Contains("--setup"))
+            {
+                using (var setup = new SetupForm())
+                {
+                    Application.Run(setup);
+                    if (setup.Done) Process.Start(Installer.Exe, "--installed");
+                }
+                return;
+            }
+
+            using (var mutex = new Mutex(false, Installer.MutexName))
+            {
+                bool owned;
+                try { owned = mutex.WaitOne(updated ? 15000 : 0); }
+                catch (AbandonedMutexException) { owned = true; }
+                if (!owned) return;
+                Settings.Load();
+                Application.Run(new PetContext(updated, args.Contains("--installed")));
+                mutex.ReleaseMutex();
             }
         }
     }

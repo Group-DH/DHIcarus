@@ -19,7 +19,7 @@ namespace DHIcarus
         public float SqX = 1, SqY = 1, Breathe = 1, EyeOpen = 1;
         public float FootLX, FootRX, FootLLift, FootRLift;
         public float Shadow = 0.2f, ShadowScale = 1, Z = -1, Outline;
-        public bool Feet = true;
+        public bool Feet = true, Laptop;
         public Expr Expression = Expr.Normal;
     }
 
@@ -71,6 +71,7 @@ namespace DHIcarus
                     g.Restore(zs);
                 }
             }
+            if (p.Laptop) DrawLaptop(g, p.Outline);
             g.TranslateTransform(p.GazeX, p.GazeY);
             if (p.Expression == Expr.Happy)
             {
@@ -100,6 +101,24 @@ namespace DHIcarus
                 }
             }
             g.Restore(root);
+        }
+
+        // A small laptop in front of Icarus, seen from the back, with the Group DH hexagon on the lid.
+        static void DrawLaptop(Graphics g, float outline)
+        {
+            var lid = new RectangleF(33, 80, 54, 34);
+            if (outline > 0) Theme.FillRounded(g, Color.White, RectangleF.Inflate(lid, outline, outline), 5 + outline);
+            Theme.FillRounded(g, Color.FromArgb(38, 45, 60), lid, 5);
+            var hex = new PointF[6];
+            for (int i = 0; i < 6; i++)
+            {
+                double a = Math.PI / 3 * i - Math.PI / 2;
+                hex[i] = new PointF((float)(60 + Math.Cos(a) * 7), (float)(97 + Math.Sin(a) * 7));
+            }
+            using (var pen = new Pen(Color.White, 3) { LineJoin = LineJoin.Round }) g.DrawPolygon(pen, hex);
+            var deck = new RectangleF(27, 112, 66, 6);
+            if (outline > 0) Theme.FillRounded(g, Color.White, RectangleF.Inflate(deck, outline, outline), 3 + outline);
+            Theme.FillRounded(g, Color.FromArgb(58, 66, 84), deck, 3);
         }
 
         static void DrawFeet(Graphics g, Pose p, Color color, float grow)

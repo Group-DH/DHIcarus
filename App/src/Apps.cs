@@ -1,0 +1,248 @@
+/**
+    * @author Group DH Team
+    * @see https://group-dh.com
+    * @since 10/12/2026
+**/
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace DHIcarus
+{
+    sealed class Release
+    {
+        public Version Version;
+        public string Tag, Asset, Url, Sha256;
+        public long Size;
+    }
+
+    sealed class DhApp
+    {
+        public readonly string Name, Description;
+        public readonly bool Self;
+        public string Exe;
+        public Version Installed;
+        public Release Latest;
+        public DateTime CheckedAt;
+        public string Error;
+        public Image Logo;
+
+        public DhApp(string name, string description, bool self)
+        {
+            Name = name;
+            Description = description;
+            Self = self;
+            try
+            {
+                var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("apps." + name + ".png");
+                if (stream != null) Logo = Image.FromStream(stream);
+            }
+            catch { }
+        }
+
+        public string Repo { get { return "Group-DH/" + Name; } }
+        public bool IsInstalled { get { return Installed != null; } }
+        public bool UpdateAvailable { get { return Latest != null && Installed != null && Latest.Version > Installed; } }
+    }
+
+    static class Apps
+    {
+        public static readonly DhApp[] All =
+        {
+            new DhApp("DHFile", "Moderne verkenner met tabbladen", false),
+            new DhApp("DHMail", "Mail, agenda en contacten", false),
+            new DhApp("DHTerminal", "Terminal met elke shell en WSL-distro", false),
+            new DhApp("DHIcarus", "Icarus, je assistent op het bureaublad", true),
+        };
+
+        public static Version Own
+        {
+            get { return Norm(Assembly.GetExecutingAssembly().GetName().Version); }
+        }
+
+        public static Version Norm(Version v)
+        {
+            return v == null ? null : new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+        }
+
+        public static Version Parse(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            var m = Regex.Match(text, @"\d+(\.\d+){1,3}");
+            Version v;
+            return m.Success && Version.TryParse(m.Value, out v) ? Norm(v) : null;
+        }
+
+        // Finds an installed app through its uninstall entry, like Windows' Apps settings do.
+        public static void Detect(DhApp app)
+        {
+            if (app.Self)
+            {
+                app.Installed = Own;
+                app.Exe = Application.ExecutablePath;
+                return;
+            }
+            app.Installed = null;
+            app.Exe = null;
+            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+                foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                {
+                    try
+                    {
+                        using (var root = RegistryKey.OpenBaseKey(hive, view))
+                        using (var key = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall"))
+                        {
+                            if (key == null) continue;
+                            foreach (var sub in key.GetSubKeyNames())
+                                using (var entry = key.OpenSubKey(sub))
+                                {
+                                    if (entry == null || !string.Equals(entry.GetValue("DisplayName") as string, app.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                                    string exe = ExeFromIcon(entry.GetValue("DisplayIcon") as string);
+                                    if (exe == null || !File.Exists(exe)) continue;
+                                    app.Exe = exe;
+                                    app.Installed = Parse(entry.GetValue("DisplayVersion") as string) ?? Parse(FileVersionInfo.GetVersionInfo(exe).ProductVersion);
+                                    return;
+                                }
+                        }
+                    }
+                    catch { }
+                }
+            string guess = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", app.Name.ToLowerInvariant(), app.Name + ".exe");
+            if (File.Exists(guess))
+            {
+                app.Exe = guess;
+                app.Installed = Parse(FileVersionInfo.GetVersionInfo(guess).ProductVersion) ?? new Version(0, 0, 0);
+            }
+        }
+
+        static string ExeFromIcon(string icon)
+        {
+            if (string.IsNullOrEmpty(icon)) return null;
+            icon = icon.Trim();
+            int comma = icon.LastIndexOf(',');
+            if (comma > 0 && Regex.IsMatch(icon.Substring(comma + 1).Trim(), @"^-?\d+$")) icon = icon.Substring(0, comma);
+            return icon.Trim().Trim('"');
+        }
+
+        public static Task<Release> LatestAsync(DhApp app, bool fresh)
+        {
+            if (!fresh && app.Latest != null && DateTime.UtcNow - app.CheckedAt < TimeSpan.FromMinutes(10))
+                return Task.FromResult(app.Latest);
+            return Task.Run(() =>
+            {
+                try
+                {
+                    var release = Latest(app);
+                    app.Latest = release;
+                    app.CheckedAt = DateTime.UtcNow;
+                    app.Error = null;
+                    return release;
+                }
+                catch (WebException e)
+                {
+                    var response = e.Response as HttpWebResponse;
+                    app.Error = response == null ? "geen verbinding met GitHub"
+                        : response.StatusCode == HttpStatusCode.NotFound ? "nog geen release op GitHub"
+                        : (int)response.StatusCode == 403 ? "GitHub limiet bereikt, probeer later"
+                        : "GitHub gaf fout " + (int)response.StatusCode;
+                    return null;
+                }
+                catch (Exception)
+                {
+                    app.Error = "kon de laatste versie niet lezen";
+                    return null;
+                }
+            });
+        }
+
+        static Release Latest(DhApp app)
+        {
+            string json;
+            using (var web = Client())
+            {
+                web.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+                json = web.DownloadString("https://api.github.com/repos/" + app.Repo + "/releases/latest");
+            }
+            var data = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+            if (data == null) throw new FormatException();
+            var release = new Release { Tag = data["tag_name"] as string };
+            release.Version = Parse(release.Tag);
+            var assets = data.ContainsKey("assets") ? data["assets"] as object[] : null;
+            if (assets != null)
+                foreach (Dictionary<string, object> asset in assets)
+                {
+                    string name = asset["name"] as string ?? "";
+                    if (!name.StartsWith(app.Name, StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    release.Asset = name;
+                    release.Url = asset["browser_download_url"] as string;
+                    release.Size = Convert.ToInt64(asset["size"]);
+                    object digest;
+                    if (asset.TryGetValue("digest", out digest) && digest is string && ((string)digest).StartsWith("sha256:"))
+                        release.Sha256 = ((string)digest).Substring(7);
+                    break;
+                }
+            if (release.Version == null || release.Url == null) throw new FormatException();
+            return release;
+        }
+
+        public static WebClient Client()
+        {
+            var web = new WebClient();
+            web.Headers[HttpRequestHeader.UserAgent] = "DHIcarus";
+            web.Encoding = System.Text.Encoding.UTF8;
+            return web;
+        }
+
+        // Downloads the installer of a release into the temp folder and checks it against GitHub's checksum.
+        public static async Task<string> DownloadAsync(Release release, Action<int> progress)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "Group DH");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, release.Asset);
+            string part = file + ".part";
+            using (var web = Client())
+            {
+                web.DownloadProgressChanged += (s, e) => progress(e.ProgressPercentage);
+                await web.DownloadFileTaskAsync(new Uri(release.Url), part);
+            }
+            if (release.Sha256 != null)
+            {
+                string hash = await Task.Run(() =>
+                {
+                    using (var sha = SHA256.Create())
+                    using (var stream = File.OpenRead(part))
+                        return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                });
+                if (!string.Equals(hash, release.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Delete(part);
+                    throw new InvalidDataException("De download is beschadigd.");
+                }
+            }
+            if (File.Exists(file)) File.Delete(file);
+            File.Move(part, file);
+            return file;
+        }
+
+        // Runs an installer and waits until it is done.
+        public static Task RunAsync(string file, string args)
+        {
+            var done = new TaskCompletionSource<bool>();
+            var process = new Process { StartInfo = new ProcessStartInfo(file, args ?? "") { UseShellExecute = true }, EnableRaisingEvents = true };
+            process.Exited += (s, e) => { done.TrySetResult(true); process.Dispose(); };
+            process.Start();
+            return done.Task;
+        }
+    }
+}
