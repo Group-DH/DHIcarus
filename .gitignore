@@ -1,0 +1,5 @@
+.vscode
+.claude
+App/dist
+App/release
+*.log
