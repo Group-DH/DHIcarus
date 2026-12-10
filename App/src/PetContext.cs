@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -34,6 +35,7 @@ namespace DHIcarus
         readonly NotifyIcon tray;
         readonly Control invoker = new Control();
         readonly EventWaitHandle quitSignal;
+        FileSystemWatcher themeWatcher;
         readonly HashSet<string> announced = new HashSet<string>();
         List<Ledge> ledges = new List<Ledge>();
         double last, housekeeping, scan, nextTalk, nextUpdateCheck, greetAt;
@@ -63,6 +65,7 @@ namespace DHIcarus
                 try { invoker.BeginInvoke(new Action(Quit)); } catch { }
             }, null, -1, true);
 
+            WatchTheme();
             AddPet();
             greeting = updated ? Settings.T("I've been updated to v", "Ik ben bijgewerkt naar v") + Apps.Own + "!"
                 : installed ? Lines.Greeting() + Settings.T(" Double-click me for the DH apps.", " Dubbelklik op mij voor de DH apps.")
@@ -280,10 +283,46 @@ namespace DHIcarus
             menu.AddDanger(Settings.T("Quit", "Afsluiten"), "close", Quit);
         }
 
+        void WatchTheme()
+        {
+            if (Settings.ReadSharedTheme() == null) Settings.WriteSharedTheme();
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreference;
+            try
+            {
+                Directory.CreateDirectory(Settings.SharedFolder);
+                themeWatcher = new FileSystemWatcher(Settings.SharedFolder, Settings.SharedThemeFile) { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
+                FileSystemEventHandler changed = (s, e) =>
+                {
+                    try { invoker.BeginInvoke(new Action(SharedThemeChanged)); } catch { }
+                };
+                themeWatcher.Changed += changed;
+                themeWatcher.Created += changed;
+                themeWatcher.Renamed += (s, e) => changed(s, e);
+                themeWatcher.EnableRaisingEvents = true;
+            }
+            catch { }
+        }
+
+        void OnUserPreference(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+        {
+            if (Settings.Theme != "system") return;
+            try { invoker.BeginInvoke(new Action(Theme.Apply)); } catch { }
+        }
+
+        void SharedThemeChanged()
+        {
+            string shared = Settings.ReadSharedTheme();
+            if (quitting || shared == null || shared == Settings.Theme) return;
+            Settings.Theme = shared;
+            Settings.Save();
+            Theme.Apply();
+        }
+
         void SetTheme(string theme)
         {
             Settings.Theme = theme;
             Settings.Save();
+            Settings.WriteSharedTheme();
             Theme.Apply();
         }
 
@@ -308,6 +347,8 @@ namespace DHIcarus
             tray.Visible = false;
             tray.Dispose();
             panel.Close();
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreference;
+            if (themeWatcher != null) themeWatcher.Dispose();
             foreach (var pet in pets.ToArray()) pet.Close();
             quitSignal.Dispose();
             ExitThread();

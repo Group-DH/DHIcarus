@@ -46,6 +46,8 @@ namespace DHIcarus
             }
             if (Installer.IsSetupFile || args.Contains("--setup"))
             {
+                Settings.Theme = Settings.ReadSharedTheme() ?? "light";
+                Theme.Apply();
                 using (var setup = new SetupForm())
                 {
                     Application.Run(setup);

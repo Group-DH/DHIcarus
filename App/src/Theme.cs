@@ -15,7 +15,7 @@ namespace DHIcarus
     {
         public static readonly Color Brand = Color.FromArgb(79, 148, 240);
         public static Color Text, Muted, Title, Accent, AccentInk, AccentHover, Success, Danger;
-        public static Color Page, Surface, Surface2, Line, LineSoft, Hover, Tint;
+        public static Color Page, Surface, Surface2, Line, LineSoft, Hover, Tint, Chrome;
         public static Color CodeString, CodeNumber;
         public static bool Dark;
 
@@ -38,6 +38,7 @@ namespace DHIcarus
                 Success = Color.FromArgb(27, 175, 122);
                 Danger = Color.FromArgb(248, 113, 113);
                 Page = Color.FromArgb(13, 16, 22);
+                Chrome = Color.FromArgb(6, 7, 9);
                 Surface = Color.FromArgb(20, 25, 36);
                 Surface2 = Color.FromArgb(26, 32, 48);
                 Line = Mix(Page, gray, 0.22);
@@ -57,6 +58,7 @@ namespace DHIcarus
                 Success = Color.FromArgb(25, 140, 98);
                 Danger = Color.FromArgb(231, 76, 60);
                 Page = Color.FromArgb(246, 247, 249);
+                Chrome = Color.FromArgb(238, 241, 245);
                 Surface = Color.White;
                 Surface2 = Color.FromArgb(238, 241, 245);
                 Line = Mix(Page, gray, 0.2);

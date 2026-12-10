@@ -219,7 +219,7 @@ namespace DHIcarus
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : Theme.Page);
+            g.Clear(Theme.Chrome);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             float d = Theme.S(13);
             var dot = new RectangleF((Width - d) / 2f, (Height - d) / 2f, d, d);
@@ -241,7 +241,7 @@ namespace DHIcarus
 
     class DhDialog : Form
     {
-        public static readonly int TitleHeight = Theme.S(38);
+        public static readonly int TitleHeight = Theme.S(40);
         readonly WindowDot minimize = new WindowDot(false);
         readonly WindowDot close = new WindowDot(true);
         Image icon;
@@ -276,9 +276,9 @@ namespace DHIcarus
         {
             foreach (Control c in Controls) c.Top += TitleHeight;
             ClientSize = new Size(ClientSize.Width, ClientSize.Height + TitleHeight);
-            int y = (TitleHeight - close.Height) / 2 + Theme.S(2);
-            close.Location = new Point(ClientSize.Width - Theme.S(10) - close.Width, y);
-            minimize.Location = new Point(close.Left - Theme.S(2) - minimize.Width, y);
+            int y = (TitleHeight - close.Height) / 2;
+            close.Location = new Point(ClientSize.Width - Theme.S(14) - (close.Width + Theme.S(13)) / 2, y);
+            minimize.Location = new Point(close.Left - Theme.S(21), y);
             Controls.Add(minimize);
             Controls.Add(close);
         }
@@ -328,15 +328,15 @@ namespace DHIcarus
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            using (var b = new SolidBrush(Theme.Accent)) g.FillRectangle(b, 0, 0, ClientSize.Width, Theme.S(3));
-            int size = Theme.S(16), left = Theme.S(14), top = (TitleHeight - size) / 2 + Theme.S(2);
+            using (var b = new SolidBrush(Theme.Chrome)) g.FillRectangle(b, 0, 0, ClientSize.Width, TitleHeight);
+            int size = Theme.S(24), left = Theme.S(12), top = (TitleHeight - size) / 2;
             if (icon != null)
             {
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.DrawImage(icon, left, top, size, size);
             }
-            using (var f = Theme.UiFont(12.5f))
-                TextRenderer.DrawText(g, Text, f, new Rectangle(left + size + Theme.S(8), Theme.S(3), ClientSize.Width - Theme.S(140), TitleHeight - Theme.S(3)), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            using (var f = Theme.UiFont(15, FontStyle.Bold))
+                TextRenderer.DrawText(g, "DHIcarus", f, new Rectangle(left + size + Theme.S(8), 0, ClientSize.Width - Theme.S(140), TitleHeight), Theme.Brand, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             using (var p = new Pen(Theme.LineSoft)) g.DrawLine(p, 0, TitleHeight, ClientSize.Width, TitleHeight);
         }
 
