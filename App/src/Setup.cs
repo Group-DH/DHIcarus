@@ -16,7 +16,6 @@ using Microsoft.Win32;
 
 namespace DHIcarus
 {
-    // Installs DHIcarus for the current user, like the other DH apps: no admin rights needed.
     static class Installer
     {
         public const string MutexName = "GroupDH.DHIcarus";
@@ -36,7 +35,6 @@ namespace DHIcarus
         public static bool Installed { get { return File.Exists(Exe); } }
         public static bool HasDesktopShortcut { get { return File.Exists(Desktop); } }
 
-        // Asks a running Icarus to close, and waits for it; an older one that does not listen is ended.
         public static void StopRunning()
         {
             try
@@ -60,7 +58,6 @@ namespace DHIcarus
             }
         }
 
-        // True once no Icarus holds the single-instance mutex any more.
         public static bool WaitForExit(int ms)
         {
             Mutex mutex;
@@ -114,7 +111,6 @@ namespace DHIcarus
             Settings.SetAutostart(autostart, Exe);
         }
 
-        // A silent update, started by Icarus himself after downloading a new version.
         public static void Update()
         {
             bool autostart = Settings.Autostart;
@@ -131,7 +127,6 @@ namespace DHIcarus
             TryDelete(Desktop);
             try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
             try { Registry.CurrentUser.DeleteSubKeyTree(Settings.Key, false); } catch { }
-            // The running exe cannot delete itself: let cmd remove the folder once this process is gone.
             Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + Dir + "\"")
             {
                 CreateNoWindow = true,
@@ -164,7 +159,6 @@ namespace DHIcarus
         }
     }
 
-    // The setup window: who you are, start with Windows, desktop shortcut.
     sealed class SetupForm : DhDialog
     {
         readonly DhInput name = new DhInput();
@@ -215,6 +209,7 @@ namespace DHIcarus
 
             Controls.AddRange(new Control[] { title, by, ask, name, error, autostart, desktop, cancel, install });
             ClientSize = new Size(width, by2 + install.Height + pad);
+            AddTitleBar();
             AcceptButton = null;
             KeyPreview = true;
         }
@@ -237,7 +232,7 @@ namespace DHIcarus
             base.OnPaint(e);
             if (logo == null) return;
             e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            e.Graphics.DrawImage(logo, Theme.S(26), Theme.S(28), Theme.S(60), Theme.S(60));
+            e.Graphics.DrawImage(logo, Theme.S(26), TitleHeight + Theme.S(28), Theme.S(60), Theme.S(60));
         }
 
         void Go()
@@ -251,7 +246,7 @@ namespace DHIcarus
             }
             install.Enabled = cancel.Enabled = false;
             install.Text = "Installing…";
-            Cursor = Cursors.WaitCursor;
+            Cursor = DhCursors.Wait;
             try
             {
                 Installer.Install(value, autostart.On, desktop.On);
@@ -260,7 +255,7 @@ namespace DHIcarus
             }
             catch (Exception ex)
             {
-                Cursor = Cursors.Default;
+                Cursor = DhCursors.Auto;
                 install.Enabled = cancel.Enabled = true;
                 install.Text = "Try again";
                 error.Text = "Could not install: " + ex.Message;

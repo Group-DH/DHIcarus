@@ -12,7 +12,6 @@ using System.Windows.Forms;
 
 namespace DHIcarus
 {
-    // How a menu item looks: its icon, and whether it is a switch, a choice or a danger action.
     sealed class MenuLook
     {
         public string Icon;
@@ -20,7 +19,6 @@ namespace DHIcarus
         public string Note;
     }
 
-    // The right-click menu in the style of the menus in the DH apps: dark, rounded, line icons and switches.
     sealed class DhMenu : ContextMenuStrip
     {
         readonly DhRenderer renderer = new DhRenderer();
@@ -35,6 +33,7 @@ namespace DHIcarus
             ForeColor = Theme.Text;
             Font = Theme.UiFont(14);
             MinimumSize = new Size(Theme.S(266), 0);
+            Cursor = DhCursors.Pointer;
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -43,7 +42,6 @@ namespace DHIcarus
             Style(Handle);
         }
 
-        // Takes on the current theme; the menu is rebuilt each time it opens.
         public void Restyle()
         {
             BackColor = Theme.Page;
@@ -105,6 +103,7 @@ namespace DHIcarus
             drop.BackColor = Theme.Page;
             drop.Font = Font;
             drop.MinimumSize = new Size(Theme.S(180), 0);
+            drop.Cursor = DhCursors.Pointer;
             drop.HandleCreated += (s, e) => Style(drop.Handle);
             drop.Opening += (s, e) => { drop.BackColor = Theme.Page; if (drop.IsHandleCreated) Style(drop.Handle); };
             Items.Add(item);

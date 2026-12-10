@@ -103,7 +103,6 @@ namespace DHIcarus
             g.Restore(root);
         }
 
-        // A small laptop in front of Icarus, seen from the back, with the Group DH hexagon on the lid.
         static void DrawLaptop(Graphics g, float outline)
         {
             var lid = new RectangleF(33, 80, 54, 34);

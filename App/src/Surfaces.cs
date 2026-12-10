@@ -13,7 +13,6 @@ using System.Windows.Forms;
 
 namespace DHIcarus
 {
-    // The visible part of the top edge of a window: a place Icarus can stand on.
     sealed class Ledge
     {
         public IntPtr Hwnd;
@@ -46,7 +45,6 @@ namespace DHIcarus
             "TopLevelWindowForOverflowXamlIsland", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow"
         };
 
-        // Every window top Icarus can stand on, in z-order, minus the parts covered by windows in front.
         public static List<Ledge> Scan()
         {
             var windows = new List<KeyValuePair<IntPtr, Rectangle>>();
@@ -107,7 +105,6 @@ namespace DHIcarus
             return r.Width >= 120 && r.Height >= 60;
         }
 
-        // The visible frame of a window, or false when it is gone, minimized or hidden.
         public static bool TryBounds(IntPtr hwnd, out Rectangle r)
         {
             r = Rectangle.Empty;

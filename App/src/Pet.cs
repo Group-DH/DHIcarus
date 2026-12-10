@@ -35,7 +35,7 @@ namespace DHIcarus
         double openAppsAt = -1, sayUntil = -1, nextChat, groundMoved = -9, planUntil, meetUntil;
         double squash, lean, gazeX, gazeY, bodyRot, climbTop;
         int dir = 1, clicks, side;
-        bool pressed, hidden, ballistic, shouted;
+        bool pressed, hidden, ballistic, shouted, attending;
         Point pressAt, lastCursor;
         List<Ledge> ledges = None;
         Ledge ground, plan, jump;
@@ -58,6 +58,7 @@ namespace DHIcarus
             x = area.Left + rnd.Next(Math.Max(1, area.Width - w));
             y = Math.Max(area.Top, area.Bottom - h - 320 * dpi);
             Bounds = new Rectangle((int)x, (int)y, w, h);
+            Cursor = DhCursors.Grab;
             blinkAt = 1.5 + rnd.NextDouble() * 3;
             nextChat = 60 + rnd.NextDouble() * 120;
             Allocate(w, h);
@@ -71,16 +72,18 @@ namespace DHIcarus
         public IntPtr Surface { get { return ground == null ? IntPtr.Zero : ground.Hwnd; } }
         public Pet Partner { get { return partner; } }
         public bool Chatting { get { return mode == Mode.Chat; } }
+        public bool Dragged { get { return mode == Mode.Drag; } }
+        public double HeadTop { get { return y + (HeadU + pose.OffY) * scale; } }
+        public Rectangle Rect { get { return new Rectangle((int)x, (int)y, w, h); } }
 
         bool Grounded
         {
             get { return mode == Mode.Walk || mode == Mode.Idle || mode == Mode.Think || mode == Mode.Sleep || mode == Mode.Peek || mode == Mode.Code || mode == Mode.Chat; }
         }
 
-        // Free to start something new: walking or standing around, not busy with anything.
         public bool Free
         {
-            get { return !hidden && (mode == Mode.Walk || mode == Mode.Idle) && plan == null && jump == null && code == null && partner == null && !pressed; }
+            get { return !hidden && (mode == Mode.Walk || mode == Mode.Idle) && plan == null && jump == null && code == null && partner == null && !pressed && !attending; }
         }
 
         public void ApplySize(float size)
@@ -137,7 +140,6 @@ namespace DHIcarus
             return true;
         }
 
-        // Walk to another Icarus for a chat; the context decides what they say.
         public void Meet(Pet other)
         {
             partner = other;
@@ -145,6 +147,27 @@ namespace DHIcarus
             jump = null;
             meetUntil = t + 30;
             SetMode(Mode.Walk, 999);
+        }
+
+        public void Attend(bool on)
+        {
+            attending = on;
+            if (!on)
+            {
+                if (mode == Mode.Idle) modeDur = Math.Min(modeDur, modeTime + 1.2);
+                return;
+            }
+            if (partner != null)
+            {
+                var other = partner;
+                partner = null;
+                if (other.Partner == this) other.EndMeet(false);
+            }
+            if (!Grounded || mode == Mode.Code) return;
+            plan = null;
+            jump = null;
+            happyStart = t;
+            SetMode(Mode.Idle, 2);
         }
 
         public void EndMeet(bool happy)
@@ -256,6 +279,7 @@ namespace DHIcarus
                 if (partner != null) partner = null;
             }
             if (next != Mode.Fall) ballistic = false;
+            Cursor = next == Mode.Drag ? DhCursors.Grabbing : DhCursors.Grab;
             if (next == Mode.Sleep || next == Mode.Think || next == Mode.Code) plan = null;
             mode = next;
             modeTime = 0;
@@ -289,7 +313,6 @@ namespace DHIcarus
             else SetMode(Mode.Think, 1.5 * (2 + rnd.Next(2)));
         }
 
-        // Find a window wall that reaches down to where Icarus stands, and walk to it.
         bool PlanClimb(double lo, double hi)
         {
             double foot = FootY, cx = Cx, best = 700 * dpi;
@@ -324,7 +347,6 @@ namespace DHIcarus
             return true;
         }
 
-        // Pick a window top within jumping distance and crouch before jumping.
         bool PlanJump()
         {
             double foot = FootY, cx = Cx;
@@ -415,7 +437,6 @@ namespace DHIcarus
             }
         }
 
-        // Ride along with the window Icarus stands on, and fall when it goes away or gets covered.
         void FollowGround(bool check)
         {
             Rectangle r;
@@ -673,7 +694,7 @@ namespace DHIcarus
                     }
                     break;
                 default:
-                    if (mode == Mode.Idle && near < 120 && recent && jump == null) modeDur = Math.Max(modeDur, modeTime + 0.5);
+                    if (mode == Mode.Idle && ((near < 120 && recent && jump == null) || attending)) modeDur = Math.Max(modeDur, modeTime + 0.5);
                     if (modeTime > modeDur) NextMode(area, lo, hi);
                     break;
             }
@@ -771,6 +792,11 @@ namespace DHIcarus
             {
                 gx = dir * 5;
                 gy = 1;
+            }
+            else if (attending && !(near < 400 && recent))
+            {
+                gx = 0;
+                gy = -7;
             }
             else
             {

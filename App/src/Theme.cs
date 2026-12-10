@@ -11,7 +11,6 @@ using System.Windows.Forms;
 
 namespace DHIcarus
 {
-    // The light and dark themes of the Group DH apps (DHFile, DHMail, DHTerminal). Light out of the box.
     static class Theme
     {
         public static readonly Color Brand = Color.FromArgb(79, 148, 240);
@@ -25,7 +24,6 @@ namespace DHIcarus
             Apply();
         }
 
-        // Picks light, dark or the Windows app mode, from the setting.
         public static void Apply()
         {
             Dark = Settings.Theme == "dark" || (Settings.Theme == "system" && SystemDark());
@@ -141,7 +139,6 @@ namespace DHIcarus
                 g.DrawPath(p, path);
         }
 
-        // A title bar in the theme, and rounded corners on Windows 11.
         public static void StyleWindow(IntPtr handle)
         {
             try
@@ -165,7 +162,6 @@ namespace DHIcarus
         }
     }
 
-    // Line icons drawn on a 24 by 24 grid, in the style of the icons in the DH apps.
     static class Icons
     {
         public static void Draw(Graphics g, string name, RectangleF box, Color color)

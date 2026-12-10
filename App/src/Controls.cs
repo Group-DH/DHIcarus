@@ -12,7 +12,6 @@ using System.Windows.Forms;
 
 namespace DHIcarus
 {
-    // A button like .btn and .btn--primary in the DH apps.
     sealed class DhButton : Control
     {
         bool hover, down, primary;
@@ -22,7 +21,7 @@ namespace DHIcarus
             Text = text;
             this.primary = primary;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor, true);
-            Cursor = Cursors.Hand;
+            Cursor = DhCursors.Pointer;
             Font = Theme.SemiboldFont(13.5f);
             Size = new Size(Theme.S(110), Theme.S(34));
             AccessibleRole = AccessibleRole.PushButton;
@@ -41,7 +40,7 @@ namespace DHIcarus
         }
 
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); AccessibleName = Text; Invalidate(); }
-        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Cursor = Enabled ? Cursors.Hand : Cursors.Default; Invalidate(); }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Cursor = Enabled ? DhCursors.Pointer : DhCursors.Auto; Invalidate(); }
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = down = false; Invalidate(); }
         protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) { down = true; Focus(); Invalidate(); } }
@@ -86,7 +85,6 @@ namespace DHIcarus
         }
     }
 
-    // A switch like .switch in the DH settings, with its label next to it.
     sealed class DhSwitch : Control
     {
         bool on, hover;
@@ -97,7 +95,7 @@ namespace DHIcarus
             Text = label;
             this.on = on;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
-            Cursor = Cursors.Hand;
+            Cursor = DhCursors.Pointer;
             Font = Theme.UiFont(14);
             Height = Theme.S(34);
             AccessibleRole = AccessibleRole.CheckButton;
@@ -157,7 +155,6 @@ namespace DHIcarus
         }
     }
 
-    // A text box like .input in the DH apps: rounded, dark, with an accent border when focused.
     sealed class DhInput : Control
     {
         public readonly TextBox Box = new TextBox();
@@ -172,8 +169,9 @@ namespace DHIcarus
             Box.Font = Theme.UiFont(14);
             Box.GotFocus += (s, e) => Invalidate();
             Box.LostFocus += (s, e) => Invalidate();
+            Box.Cursor = DhCursors.Text;
             Controls.Add(Box);
-            Cursor = Cursors.IBeam;
+            Cursor = DhCursors.Text;
         }
 
         protected override void OnLayout(LayoutEventArgs e)
@@ -200,37 +198,160 @@ namespace DHIcarus
         }
     }
 
-    // The base of the DH dialogs: dark page, accent bar on top, no system chrome besides the title bar.
+    sealed class WindowDot : Control
+    {
+        public static readonly Color CloseColor = Color.FromArgb(255, 95, 87);
+        public static readonly Color MinimizeColor = Color.FromArgb(255, 159, 10);
+        readonly bool close;
+        public bool Hot;
+
+        public WindowDot(bool close)
+        {
+            this.close = close;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+            Size = new Size(Theme.S(24), Theme.S(24));
+            Cursor = DhCursors.Pointer;
+            AccessibleRole = AccessibleRole.PushButton;
+            AccessibleName = close ? Settings.T("Close", "Sluiten") : Settings.T("Minimize", "Minimaliseren");
+            TabStop = false;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Page);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float d = Theme.S(13);
+            var dot = new RectangleF((Width - d) / 2f, (Height - d) / 2f, d, d);
+            using (var b = new SolidBrush(close ? CloseColor : MinimizeColor)) g.FillEllipse(b, dot);
+            using (var p = new Pen(Color.FromArgb(40, 0, 0, 0), Math.Max(1, Theme.Dpi * 0.6f))) g.DrawEllipse(p, dot);
+            if (!Hot) return;
+            float cx = Width / 2f, cy = Height / 2f, k = Theme.S(3);
+            using (var p = new Pen(Color.FromArgb(150, 0, 0, 0), Theme.S(1.4)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                if (close)
+                {
+                    g.DrawLine(p, cx - k, cy - k, cx + k, cy + k);
+                    g.DrawLine(p, cx + k, cy - k, cx - k, cy + k);
+                }
+                else g.DrawLine(p, cx - k - 0.5f, cy, cx + k + 0.5f, cy);
+            }
+        }
+    }
+
     class DhDialog : Form
     {
+        public static readonly int TitleHeight = Theme.S(38);
+        readonly WindowDot minimize = new WindowDot(false);
+        readonly WindowDot close = new WindowDot(true);
+        Image icon;
+
         public DhDialog()
         {
             BackColor = Theme.Page;
             ForeColor = Theme.Text;
             Font = Theme.UiFont(14);
-            FormBorderStyle = FormBorderStyle.FixedSingle;
+            FormBorderStyle = FormBorderStyle.None;
             MaximizeBox = false;
             MinimizeBox = true;
             AutoScaleMode = AutoScaleMode.None;
-            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            Cursor = DhCursors.Auto;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+            try
+            {
+                Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("apps.DHIcarus.png")) icon = Image.FromStream(stream);
+            }
+            catch { }
+            minimize.Click += (s, e) => WindowState = FormWindowState.Minimized;
+            close.Click += (s, e) => Close();
+            foreach (var dot in new[] { minimize, close })
+            {
+                dot.MouseEnter += (s, e) => HotDots(true);
+                dot.MouseLeave += (s, e) => HotDots(false);
+            }
+        }
+
+        protected void AddTitleBar()
+        {
+            foreach (Control c in Controls) c.Top += TitleHeight;
+            ClientSize = new Size(ClientSize.Width, ClientSize.Height + TitleHeight);
+            int y = (TitleHeight - close.Height) / 2 + Theme.S(2);
+            close.Location = new Point(ClientSize.Width - Theme.S(10) - close.Width, y);
+            minimize.Location = new Point(close.Left - Theme.S(2) - minimize.Width, y);
+            Controls.Add(minimize);
+            Controls.Add(close);
+        }
+
+        void HotDots(bool hot)
+        {
+            minimize.Hot = close.Hot = hot;
+            minimize.Invalidate();
+            close.Invalidate();
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.Style |= 0x20000 | 0x80000;
+                cp.ClassStyle |= 0x20000;
+                return cp;
+            }
         }
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
             Theme.StyleWindow(Handle);
+            DhMenu.Style(Handle);
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            Invalidate(new Rectangle(0, 0, ClientSize.Width, TitleHeight));
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0x84 && (int)m.Result == 1)
+            {
+                var p = PointToClient(new Point((short)((long)m.LParam & 0xFFFF), (short)(((long)m.LParam >> 16) & 0xFFFF)));
+                if (p.Y < TitleHeight) m.Result = (IntPtr)2;
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (var b = new SolidBrush(Theme.Accent)) e.Graphics.FillRectangle(b, 0, 0, ClientSize.Width, Theme.S(3));
+            var g = e.Graphics;
+            using (var b = new SolidBrush(Theme.Accent)) g.FillRectangle(b, 0, 0, ClientSize.Width, Theme.S(3));
+            int size = Theme.S(16), left = Theme.S(14), top = (TitleHeight - size) / 2 + Theme.S(2);
+            if (icon != null)
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(icon, left, top, size, size);
+            }
+            using (var f = Theme.UiFont(12.5f))
+                TextRenderer.DrawText(g, Text, f, new Rectangle(left + size + Theme.S(8), Theme.S(3), ClientSize.Width - Theme.S(140), TitleHeight - Theme.S(3)), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            using (var p = new Pen(Theme.LineSoft)) g.DrawLine(p, 0, TitleHeight, ClientSize.Width, TitleHeight);
         }
 
         protected static Label MakeLabel(string text, Font font, Color color)
         {
             return new Label { Text = text, Font = font, ForeColor = color, BackColor = Color.Transparent, AutoSize = false, UseMnemonic = false };
+        }
+
+        protected static Label MakeLink(string text, Action click)
+        {
+            var link = new Label { Text = text, Font = Theme.UiFont(13), ForeColor = Theme.AccentInk, BackColor = Color.Transparent, AutoSize = true, Cursor = DhCursors.Pointer, UseMnemonic = false, AccessibleRole = AccessibleRole.Link };
+            link.MouseEnter += (s, e) => link.Font = new Font(link.Font, FontStyle.Underline);
+            link.MouseLeave += (s, e) => link.Font = new Font(link.Font, FontStyle.Regular);
+            link.Click += (s, e) => click();
+            return link;
         }
     }
 }

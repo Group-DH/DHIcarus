@@ -12,7 +12,6 @@ using System.Drawing.Text;
 
 namespace DHIcarus
 {
-    // A speech bubble or a little code editor that floats above Icarus. Clicks go through it.
     sealed class Bubble : LayeredForm
     {
         static readonly HashSet<string> Keywords = new HashSet<string>
@@ -197,7 +196,6 @@ namespace DHIcarus
             }
         }
 
-        // Simple syntax colouring: keywords, strings, numbers and function names.
         void DrawLine(Graphics g, string line, float left, float y)
         {
             int i = 0;

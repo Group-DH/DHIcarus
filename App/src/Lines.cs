@@ -27,7 +27,6 @@ namespace DHIcarus
         }
     }
 
-    // A snippet being typed out, character by character.
     sealed class CodeRun
     {
         public readonly Snippet Snippet;
@@ -251,7 +250,6 @@ namespace DHIcarus
         static readonly string[] HangingEn = { "I can see my house from here!", "Who's getting me down?", "Great view." };
         static readonly string[] HangingNl = { "Ik zie mijn huis van hier!", "Wie haalt me hier af?", "Uitzicht is top." };
 
-        // Two Icarus talking to each other in code.
         static readonly string[][] TalksEn =
         {
             new[] { "SYN", "SYN-ACK", "ACK", "Connected!" },

@@ -40,13 +40,13 @@ namespace DHIcarus
         string greeting;
         bool quitting;
         Pet menuTarget;
-        Launcher launcher;
-        UpdatePrompt prompt;
+        readonly AppsPanel panel;
         Talk talk;
 
         public PetContext(bool updated, bool installed)
         {
             invoker.CreateControl();
+            panel = new AppsPanel((pet, text) => { if (Settings.Talk && !pet.IsDisposed) pet.Say(text, 3); }, SelfUpdate);
             var icon = new Icon(Icon.ExtractAssociatedIcon(Application.ExecutablePath), SystemInformation.SmallIconSize);
             menu.Opening += (s, e) => { BuildMenu(); e.Cancel = false; };
             menu.Closed += (s, e) => menuTarget = null;
@@ -92,6 +92,8 @@ namespace DHIcarus
                 ledges = Settings.Roam ? Surfaces.Scan() : new List<Ledge>();
             }
             foreach (var pet in pets.ToArray()) pet.Step(dt, check, fullscreen, ledges);
+            panel.Step(dt);
+            if (check) panel.KeepOnTop();
 
             if (greeting != null && now >= greetAt)
             {
@@ -113,7 +115,6 @@ namespace DHIcarus
             return state == 2 || state == 3 || state == 4;
         }
 
-        // Now and then two Icarus on the same floor walk up to each other and chat in code.
         void Conversations(double now)
         {
             if (talk == null)
@@ -162,7 +163,6 @@ namespace DHIcarus
             }
         }
 
-        // When one of your DH apps has a new version on GitHub, Icarus asks once if you want it.
         async void CheckUpdates()
         {
             foreach (var app in Apps.All)
@@ -173,25 +173,14 @@ namespace DHIcarus
                 if (quitting || release == null || !app.UpdateAvailable) continue;
                 string key = app.Name + release.Version;
                 if (announced.Contains(key)) continue;
-                if (launcher != null || (prompt != null && !prompt.IsDisposed)) return;
+                if (panel.Visible) return;
                 var pet = pets.Find(p => p.Free) ?? (pets.Count > 0 ? pets[0] : null);
                 if (pet == null || pet.Hidden) return;
                 announced.Add(key);
-                AskUpdate(pet, app, release);
+                if (Settings.Talk) pet.Say(Lines.Personal(Settings.T("Psst, {name}! An update!", "Psst, {name}! Een update!")), 3);
+                panel.ShowFor(pet);
                 return;
             }
-        }
-
-        void AskUpdate(Pet pet, DhApp app, Release release)
-        {
-            prompt = new UpdatePrompt(app, release, text =>
-            {
-                if (Settings.Talk && !pet.IsDisposed) pet.Say(text, 3);
-            }, SelfUpdate);
-            prompt.FormClosed += (s, e) => prompt = null;
-            if (Settings.Talk) pet.Say(Lines.Personal(Settings.T("Psst, {name}! An update!", "Psst, {name}! Een update!")), 3);
-            pet.Cheer();
-            prompt.ShowNear(pet.Cx, pet.FootY - 136 * pet.PetScale - Theme.S(52));
         }
 
         public void AddPet()
@@ -210,29 +199,16 @@ namespace DHIcarus
 
         void OpenApps(Pet pet)
         {
-            if (launcher != null && !launcher.IsDisposed)
+            if (pet == null) pet = pets.Find(p => !p.Hidden);
+            if (pet == null) return;
+            if (panel.Open && panel.Pet == pet)
             {
-                if (launcher.WindowState == FormWindowState.Minimized) launcher.WindowState = FormWindowState.Normal;
-                launcher.Activate();
+                panel.Dismiss();
                 return;
             }
-            launcher = new Launcher(text =>
-            {
-                var speaker = pet != null && !pet.IsDisposed ? pet : pets.Count > 0 ? pets[0] : null;
-                if (speaker != null && Settings.Talk) speaker.Say(text, 3);
-            }, SelfUpdate);
-            launcher.FormClosed += (s, e) => launcher = null;
-            launcher.PlaceNear(pet != null ? new Point((int)pet.Cx, (int)pet.FootY - Theme.S(60)) : Cursor.Position);
-            launcher.Show();
-            launcher.Activate();
-            if (pet != null)
-            {
-                pet.Cheer();
-                if (Settings.Talk) pet.Say(Settings.T("Here are all the DH apps!", "Hier zijn alle DH apps!"), 2.5);
-            }
+            panel.ShowFor(pet);
         }
 
-        // Runs the downloaded setup in update mode; it waits for this Icarus to close.
         void SelfUpdate(string file)
         {
             try
@@ -256,8 +232,10 @@ namespace DHIcarus
         void BuildMenu()
         {
             var target = menuTarget;
-            foreach (ToolStripItem item in menu.Items) item.Dispose();
+            var old = new ToolStripItem[menu.Items.Count];
+            menu.Items.CopyTo(old, 0);
             menu.Items.Clear();
+            foreach (var item in old) item.Dispose();
             menu.Restyle();
             menu.AddHeader(string.IsNullOrEmpty(Settings.Name) ? "Icarus" : Settings.T(Settings.Name + "'s Icarus", "Icarus van " + Settings.Name), "v" + Apps.Own);
             menu.Add("DH apps", "apps", () => OpenApps(target ?? (pets.Count > 0 ? pets[0] : null)));
@@ -307,24 +285,12 @@ namespace DHIcarus
             Settings.Theme = theme;
             Settings.Save();
             Theme.Apply();
-            ReopenApps();
         }
 
         void SetLanguage(string language)
         {
             Settings.Language = language;
             Settings.Save();
-            ReopenApps();
-        }
-
-        // The apps window is built with the theme and language of the moment: build it again.
-        void ReopenApps()
-        {
-            if (launcher == null || launcher.IsDisposed) return;
-            var at = launcher.Location;
-            launcher.Close();
-            OpenApps(null);
-            if (launcher != null) launcher.Location = at;
         }
 
         void SetSize(int index)
@@ -341,8 +307,7 @@ namespace DHIcarus
             timer.Stop();
             tray.Visible = false;
             tray.Dispose();
-            if (launcher != null && !launcher.IsDisposed) launcher.Close();
-            if (prompt != null && !prompt.IsDisposed) prompt.Close();
+            panel.Close();
             foreach (var pet in pets.ToArray()) pet.Close();
             quitSignal.Dispose();
             ExitThread();

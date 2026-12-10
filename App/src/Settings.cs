@@ -25,7 +25,6 @@ namespace DHIcarus
 
         public static bool Dutch { get { return Language == "nl"; } }
 
-        // Picks the English or the Dutch text, by the language setting.
         public static string T(string english, string dutch)
         {
             return Dutch ? dutch : english;

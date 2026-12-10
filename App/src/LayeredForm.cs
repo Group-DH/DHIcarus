@@ -11,7 +11,6 @@ using System.Windows.Forms;
 
 namespace DHIcarus
 {
-    // A borderless, always on top window drawn with per-pixel alpha.
     abstract class LayeredForm : Form
     {
         IntPtr memDc, dib, oldBitmap;
@@ -75,13 +74,18 @@ namespace DHIcarus
 
         protected void Blit(int x, int y)
         {
+            Blit(x, y, 255);
+        }
+
+        protected void Blit(int x, int y, byte alpha)
+        {
             if (Gfx == null || !IsHandleCreated) return;
             Gfx.Flush(System.Drawing.Drawing2D.FlushIntention.Sync);
             IntPtr screen = Native.GetDC(IntPtr.Zero);
             var dst = new Native.POINT(x, y);
             var size = new Native.SIZE(SurfaceW, SurfaceH);
             var src = new Native.POINT(0, 0);
-            var blend = new Native.BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+            var blend = new Native.BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = alpha, AlphaFormat = 1 };
             Native.UpdateLayeredWindow(Handle, screen, ref dst, ref size, memDc, ref src, 0, ref blend, 2);
             Native.ReleaseDC(IntPtr.Zero, screen);
         }

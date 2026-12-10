@@ -87,7 +87,6 @@ namespace DHIcarus
             return m.Success && Version.TryParse(m.Value, out v) ? Norm(v) : null;
         }
 
-        // Finds an installed app through its uninstall entry, like Windows' Apps settings do.
         public static void Detect(DhApp app)
         {
             if (app.Self)
@@ -207,7 +206,6 @@ namespace DHIcarus
             return web;
         }
 
-        // Downloads the installer of a release into the temp folder and checks it against GitHub's checksum.
         public static async Task<string> DownloadAsync(Release release, Action<int> progress)
         {
             string folder = Path.Combine(Path.GetTempPath(), "Group DH");
@@ -238,7 +236,6 @@ namespace DHIcarus
             return file;
         }
 
-        // Runs an installer and waits until it is done.
         public static Task RunAsync(string file, string args)
         {
             var done = new TaskCompletionSource<bool>();
