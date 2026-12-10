@@ -19,6 +19,11 @@ namespace DHIcarus
         [STAThread]
         static void Main(string[] args)
         {
+            if (args.Contains("--guard"))
+            {
+                Taskbar.RunGuard(args);
+                return;
+            }
             try { Native.SetProcessDPIAware(); } catch { }
             using (var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) Theme.Dpi = g.DpiX / 96f;
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
