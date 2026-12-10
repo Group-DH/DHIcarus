@@ -16,7 +16,7 @@ namespace DHIcarus
     sealed class PetContext : ApplicationContext
     {
         static readonly float[] Sizes = { 0.25f, 0.35f, 0.5f };
-        static readonly string[] SizeNames = { "Klein", "Normaal", "Groot" };
+        static readonly string[][] SizeNames = { new[] { "Small", "Klein" }, new[] { "Normal", "Normaal" }, new[] { "Large", "Groot" } };
 
         sealed class Talk
         {
@@ -63,8 +63,8 @@ namespace DHIcarus
             }, null, -1, true);
 
             AddPet();
-            greeting = updated ? "Ik ben bijgewerkt naar v" + Apps.Own + "!"
-                : installed ? Lines.Greeting() + " Dubbelklik op mij voor de DH apps."
+            greeting = updated ? Settings.T("I've been updated to v", "Ik ben bijgewerkt naar v") + Apps.Own + "!"
+                : installed ? Lines.Greeting() + Settings.T(" Double-click me for the DH apps.", " Dubbelklik op mij voor de DH apps.")
                 : Lines.Greeting();
             greetAt = 2.5;
             nextTalk = 50 + rnd.NextDouble() * 60;
@@ -174,7 +174,7 @@ namespace DHIcarus
                 if (announced.Contains(key)) continue;
                 announced.Add(key);
                 var pet = pets.Find(p => p.Free) ?? (pets.Count > 0 ? pets[0] : null);
-                if (pet != null) pet.Say("Er is een update voor " + app.Name + " (v" + release.Version + ")! Dubbelklik op mij.", 6);
+                if (pet != null) pet.Say(Settings.T("There's an update for ", "Er is een update voor ") + app.Name + " (v" + release.Version + Settings.T(")! Double-click me.", ")! Dubbelklik op mij."), 6);
                 return;
             }
         }
@@ -213,7 +213,7 @@ namespace DHIcarus
             if (pet != null)
             {
                 pet.Cheer();
-                if (Settings.Talk) pet.Say("Hier zijn alle DH apps!", 2.5);
+                if (Settings.Talk) pet.Say(Settings.T("Here are all the DH apps!", "Hier zijn alle DH apps!"), 2.5);
             }
         }
 
@@ -227,7 +227,7 @@ namespace DHIcarus
             }
             catch (Exception e)
             {
-                MessageBox.Show("Icarus bijwerken lukte niet: " + e.Message, "DHIcarus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(Settings.T("Could not update Icarus: ", "Icarus bijwerken lukte niet: ") + e.Message, "DHIcarus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -243,39 +243,73 @@ namespace DHIcarus
             var target = menuTarget;
             foreach (ToolStripItem item in menu.Items) item.Dispose();
             menu.Items.Clear();
-            menu.AddHeader(string.IsNullOrEmpty(Settings.Name) ? "Icarus" : "Icarus van " + Settings.Name, "v" + Apps.Own);
+            menu.Restyle();
+            menu.AddHeader(string.IsNullOrEmpty(Settings.Name) ? "Icarus" : Settings.T(Settings.Name + "'s Icarus", "Icarus van " + Settings.Name), "v" + Apps.Own);
             menu.Add("DH apps", "apps", () => OpenApps(target ?? (pets.Count > 0 ? pets[0] : null)));
-            menu.Add("Iets programmeren", "code", () =>
+            menu.Add(Settings.T("Write some code", "Iets programmeren"), "code", () =>
             {
                 if (target != null) target.StartCode();
                 else foreach (var pet in pets.ToArray()) pet.StartCode();
             });
-            menu.Add("Nog een Icarus", "plus", AddPet);
+            menu.Add(Settings.T("Another Icarus", "Nog een Icarus"), "plus", AddPet);
             menu.AddSeparator();
-            var size = menu.AddSub("Grootte", "size");
+            var size = menu.AddSub(Settings.T("Size", "Grootte"), "size");
             for (int i = 0; i < Sizes.Length; i++)
             {
                 int index = i;
-                size.DropDownItems.Add(DhMenu.Choice(SizeNames[i], i == Settings.Size, () => SetSize(index)));
+                size.DropDownItems.Add(DhMenu.Choice(Settings.T(SizeNames[i][0], SizeNames[i][1]), i == Settings.Size, () => SetSize(index)));
             }
+            var theme = menu.AddSub(Settings.T("Theme", "Thema"), "sun");
+            theme.DropDownItems.Add(DhMenu.Choice(Settings.T("Light", "Licht"), Settings.Theme == "light", () => SetTheme("light")));
+            theme.DropDownItems.Add(DhMenu.Choice(Settings.T("Dark", "Donker"), Settings.Theme == "dark", () => SetTheme("dark")));
+            theme.DropDownItems.Add(DhMenu.Choice(Settings.T("System", "Systeem"), Settings.Theme == "system", () => SetTheme("system")));
+            var language = menu.AddSub(Settings.T("Language", "Taal"), "chat");
+            language.DropDownItems.Add(DhMenu.Choice("English", !Settings.Dutch, () => SetLanguage("en")));
+            language.DropDownItems.Add(DhMenu.Choice("Nederlands", Settings.Dutch, () => SetLanguage("nl")));
+            menu.AddSeparator();
             if (target != null)
             {
-                if (target.Sleeping) menu.Add("Wakker worden", "sun", target.Wake);
-                else menu.Add("Gaan slapen", "moon", target.Sleep);
-                if (pets.Count > 1) menu.Add("Deze Icarus wegsturen", "close", target.Close);
+                if (target.Sleeping) menu.Add(Settings.T("Wake up", "Wakker worden"), "sun", target.Wake);
+                else menu.Add(Settings.T("Go to sleep", "Gaan slapen"), "moon", target.Sleep);
+                if (pets.Count > 1) menu.Add(Settings.T("Send this Icarus away", "Deze Icarus wegsturen"), "close", target.Close);
             }
             else
             {
-                menu.Add("Iedereen slapen", "moon", () => { foreach (var pet in pets.ToArray()) pet.Sleep(); });
-                menu.Add("Iedereen wakker", "sun", () => { foreach (var pet in pets.ToArray()) pet.Wake(); });
+                menu.Add(Settings.T("Everyone to sleep", "Iedereen slapen"), "moon", () => { foreach (var pet in pets.ToArray()) pet.Sleep(); });
+                menu.Add(Settings.T("Everyone wake up", "Iedereen wakker"), "sun", () => { foreach (var pet in pets.ToArray()) pet.Wake(); });
             }
             menu.AddSeparator();
-            menu.AddSwitch("Praten", "chat", Settings.Talk, () => { Settings.Talk = !Settings.Talk; Settings.Save(); });
-            menu.AddSwitch("Op vensters klimmen", "climb", Settings.Roam, () => { Settings.Roam = !Settings.Roam; Settings.Save(); });
+            menu.AddSwitch(Settings.T("Talk", "Praten"), "chat", Settings.Talk, () => { Settings.Talk = !Settings.Talk; Settings.Save(); });
+            menu.AddSwitch(Settings.T("Climb on windows", "Op vensters klimmen"), "climb", Settings.Roam, () => { Settings.Roam = !Settings.Roam; Settings.Save(); });
             bool autostart = Settings.Autostart;
-            menu.AddSwitch("Starten met Windows", "power", autostart, () => Settings.SetAutostart(!autostart));
+            menu.AddSwitch(Settings.T("Start with Windows", "Starten met Windows"), "power", autostart, () => Settings.SetAutostart(!autostart));
             menu.AddSeparator();
-            menu.AddDanger("Afsluiten", "close", Quit);
+            menu.AddDanger(Settings.T("Quit", "Afsluiten"), "close", Quit);
+        }
+
+        void SetTheme(string theme)
+        {
+            Settings.Theme = theme;
+            Settings.Save();
+            Theme.Apply();
+            ReopenApps();
+        }
+
+        void SetLanguage(string language)
+        {
+            Settings.Language = language;
+            Settings.Save();
+            ReopenApps();
+        }
+
+        // The apps window is built with the theme and language of the moment: build it again.
+        void ReopenApps()
+        {
+            if (launcher == null || launcher.IsDisposed) return;
+            var at = launcher.Location;
+            launcher.Close();
+            OpenApps(null);
+            if (launcher != null) launcher.Location = at;
         }
 
         void SetSize(int index)

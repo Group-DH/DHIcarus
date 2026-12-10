@@ -32,7 +32,7 @@ namespace DHIcarus
 
             var title = MakeLabel("Group DH apps", Theme.UiFont(19, FontStyle.Bold), Theme.Title);
             title.SetBounds(pad, Theme.S(22), width - pad * 2, Theme.S(28));
-            var sub = MakeLabel("Open je apps, installeer wat je nog mist en werk alles bij.", Theme.UiFont(13.5f), Theme.Muted);
+            var sub = MakeLabel(Settings.T("Open your apps, install what you are missing and keep everything up to date.", "Open je apps, installeer wat je nog mist en werk alles bij."), Theme.UiFont(13.5f), Theme.Muted);
             sub.SetBounds(pad, Theme.S(52), width - pad * 2, Theme.S(22));
             Controls.Add(title);
             Controls.Add(sub);
@@ -51,7 +51,7 @@ namespace DHIcarus
             site.Location = new Point(pad, y + Theme.S(6));
             site.LinkClicked += (s, e) => Open("https://group-dh.com");
             Controls.Add(site);
-            var check = new DhButton("Alles controleren", false);
+            var check = new DhButton(Settings.T("Check all", "Alles controleren"), false);
             check.Width = check.PreferredWidth();
             check.Location = new Point(width - pad - check.Width, y);
             check.Click += (s, e) => CheckAll(true);
@@ -109,8 +109,8 @@ namespace DHIcarus
         {
             public readonly DhApp App;
             readonly Launcher owner;
-            readonly DhButton main = new DhButton("Openen", true);
-            readonly DhButton second = new DhButton("Bijwerken", false);
+            readonly DhButton main = new DhButton(Settings.T("Open", "Openen"), true);
+            readonly DhButton second = new DhButton(Settings.T("Update", "Bijwerken"), false);
             string activity, note;
             Color noteColor = Theme.Muted;
             int progress = -1;
@@ -152,9 +152,9 @@ namespace DHIcarus
                     try
                     {
                         Process.Start(new ProcessStartInfo(App.Exe) { UseShellExecute = true });
-                        owner.Say(App.Name + " gaat open!");
+                        owner.Say(Settings.T("Opening ", "") + App.Name + Settings.T("!", " gaat open!"));
                     }
-                    catch (Exception e) { Note("Openen lukte niet: " + e.Message, Theme.Danger); }
+                    catch (Exception e) { Note(Settings.T("Could not open: ", "Openen lukte niet: ") + e.Message, Theme.Danger); }
                     return;
                 }
                 Upgrade();
@@ -165,7 +165,7 @@ namespace DHIcarus
                 if (busy) return;
                 busy = true;
                 note = null;
-                activity = "Controleren op GitHub…";
+                activity = Settings.T("Checking GitHub…", "Controleren op GitHub…");
                 UpdateState();
                 var release = await Apps.LatestAsync(App, true);
                 if (IsDisposed) return;
@@ -173,39 +173,39 @@ namespace DHIcarus
                 {
                     busy = false;
                     activity = null;
-                    Note("Mislukt: " + App.Error, Theme.Danger);
+                    Note(Settings.T("Failed: ", "Mislukt: ") + App.Error, Theme.Danger);
                     return;
                 }
                 if (App.IsInstalled && !(release.Version > App.Installed))
                 {
                     busy = false;
                     activity = null;
-                    Note("Je hebt al de nieuwste versie (v" + App.Installed + ").", Theme.Success);
+                    Note(Settings.T("You already have the latest version (v", "Je hebt al de nieuwste versie (v") + App.Installed + ").", Theme.Success);
                     return;
                 }
                 bool install = !App.IsInstalled;
                 try
                 {
                     progress = 0;
-                    activity = "Downloaden… 0%";
+                    activity = Settings.T("Downloading… 0%", "Downloaden… 0%");
                     UpdateState();
-                    owner.Say((install ? "Ik installeer " : "Ik werk ") + App.Name + (install ? " voor je!" : " voor je bij!"));
+                    owner.Say(install ? Settings.T("Installing " + App.Name + " for you!", "Ik installeer " + App.Name + " voor je!") : Settings.T("Updating " + App.Name + " for you!", "Ik werk " + App.Name + " voor je bij!"));
                     string file = await Apps.DownloadAsync(release, p =>
                     {
                         if (IsDisposed || p == progress) return;
                         progress = p;
-                        activity = "Downloaden… " + p + "%";
+                        activity = Settings.T("Downloading… ", "Downloaden… ") + p + "%";
                         Invalidate();
                     });
                     progress = -1;
                     if (App.Self)
                     {
-                        activity = "Icarus wordt opnieuw gestart…";
+                        activity = Settings.T("Restarting Icarus…", "Icarus wordt opnieuw gestart…");
                         UpdateState();
                         owner.SelfUpdate(file);
                         return;
                     }
-                    activity = install ? "Installeren…" : "Bijwerken…";
+                    activity = install ? Settings.T("Installing…", "Installeren…") : Settings.T("Updating…", "Bijwerken…");
                     UpdateState();
                     await Apps.RunAsync(file, null);
                     if (IsDisposed) return;
@@ -214,10 +214,10 @@ namespace DHIcarus
                     activity = null;
                     if (App.IsInstalled && App.Installed >= release.Version)
                     {
-                        Note(install ? "Geïnstalleerd!" : "Bijgewerkt naar v" + App.Installed + "!", Theme.Success);
-                        owner.Say(App.Name + " is klaar!");
+                        Note(install ? Settings.T("Installed!", "Geïnstalleerd!") : Settings.T("Updated to v", "Bijgewerkt naar v") + App.Installed + "!", Theme.Success);
+                        owner.Say(App.Name + Settings.T(" is ready!", " is klaar!"));
                     }
-                    else Note("De installatie is niet afgerond.", Theme.Danger);
+                    else Note(Settings.T("The installation did not finish.", "De installatie is niet afgerond."), Theme.Danger);
                 }
                 catch (Exception e)
                 {
@@ -225,7 +225,7 @@ namespace DHIcarus
                     busy = false;
                     progress = -1;
                     activity = null;
-                    Note("Mislukt: " + (e is System.Net.WebException ? "geen verbinding met GitHub" : e.Message), Theme.Danger);
+                    Note(Settings.T("Failed: ", "Mislukt: ") + (e is System.Net.WebException ? Settings.T("no connection to GitHub", "geen verbinding met GitHub") : e.Message), Theme.Danger);
                 }
             }
 
@@ -242,15 +242,15 @@ namespace DHIcarus
                 if (App.Self)
                 {
                     main.Visible = true;
-                    main.Text = "Bijwerken";
+                    main.Text = Settings.T("Update", "Bijwerken");
                     main.Primary = App.UpdateAvailable;
                     second.Visible = false;
                 }
                 else if (installed)
                 {
                     main.Visible = second.Visible = true;
-                    main.Text = "Openen";
-                    second.Text = "Bijwerken";
+                    main.Text = Settings.T("Open", "Openen");
+                    second.Text = Settings.T("Update", "Bijwerken");
                     main.Primary = !App.UpdateAvailable;
                     second.Primary = App.UpdateAvailable;
                 }
@@ -258,7 +258,7 @@ namespace DHIcarus
                 {
                     main.Visible = true;
                     second.Visible = false;
-                    main.Text = "Installeren";
+                    main.Text = Settings.T("Install", "Installeren");
                     main.Primary = true;
                 }
                 main.Enabled = second.Enabled = !busy;
@@ -276,20 +276,23 @@ namespace DHIcarus
                 if (activity != null) return activity;
                 if (note != null) return note;
                 string latest = App.Latest != null ? "v" + App.Latest.Version : null;
+                string version = "v" + App.Installed;
+                string update = Settings.T("Update available: ", "Update beschikbaar: ") + latest + Settings.T(" (you have ", " (je hebt ") + version + ")";
+                string searching = Settings.T(" · checking for updates…", " · zoeken naar updates…");
+                string state = App.Latest != null ? " · up-to-date" : App.Error != null ? " · " + App.Error : "";
                 if (App.Self)
                 {
-                    if (App.UpdateAvailable) return "Update beschikbaar: " + latest + " (je hebt v" + App.Installed + ")";
-                    if (checking) return "Draait nu · v" + App.Installed + " · zoeken naar updates…";
-                    return "Draait nu · v" + App.Installed + (App.Latest != null ? " · nieuwste versie" : App.Error != null ? " · " + App.Error : "");
+                    if (App.UpdateAvailable) return update;
+                    return Settings.T("Running · ", "Draait nu · ") + version + (checking ? searching : state);
                 }
                 if (App.IsInstalled)
                 {
-                    if (App.UpdateAvailable) return "Update beschikbaar: " + latest + " (je hebt v" + App.Installed + ")";
-                    if (checking) return "v" + App.Installed + " · zoeken naar updates…";
-                    return "v" + App.Installed + (App.Latest != null ? " · up-to-date" : App.Error != null ? " · " + App.Error : "");
+                    if (App.UpdateAvailable) return update;
+                    return version + (checking ? searching : state);
                 }
-                if (checking) return "Niet geïnstalleerd · zoeken…";
-                return "Niet geïnstalleerd" + (latest != null ? " · nieuwste " + latest : App.Error != null ? " · " + App.Error : "");
+                string missing = Settings.T("Not installed", "Niet geïnstalleerd");
+                if (checking) return missing + Settings.T(" · checking…", " · zoeken…");
+                return missing + (latest != null ? Settings.T(" · latest ", " · nieuwste ") + latest : App.Error != null ? " · " + App.Error : "");
             }
 
             Color StatusColor()

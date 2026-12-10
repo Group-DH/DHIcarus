@@ -29,7 +29,8 @@ namespace DHIcarus
 
     sealed class DhApp
     {
-        public readonly string Name, Description;
+        public readonly string Name;
+        readonly string english, dutch;
         public readonly bool Self;
         public string Exe;
         public Version Installed;
@@ -38,10 +39,11 @@ namespace DHIcarus
         public string Error;
         public Image Logo;
 
-        public DhApp(string name, string description, bool self)
+        public DhApp(string name, string english, string dutch, bool self)
         {
             Name = name;
-            Description = description;
+            this.english = english;
+            this.dutch = dutch;
             Self = self;
             try
             {
@@ -51,6 +53,7 @@ namespace DHIcarus
             catch { }
         }
 
+        public string Description { get { return Settings.T(english, dutch); } }
         public string Repo { get { return "Group-DH/" + Name; } }
         public bool IsInstalled { get { return Installed != null; } }
         public bool UpdateAvailable { get { return Latest != null && Installed != null && Latest.Version > Installed; } }
@@ -60,10 +63,10 @@ namespace DHIcarus
     {
         public static readonly DhApp[] All =
         {
-            new DhApp("DHFile", "Moderne verkenner met tabbladen", false),
-            new DhApp("DHMail", "Mail, agenda en contacten", false),
-            new DhApp("DHTerminal", "Terminal met elke shell en WSL-distro", false),
-            new DhApp("DHIcarus", "Icarus, je assistent op het bureaublad", true),
+            new DhApp("DHFile", "Modern tabbed file explorer", "Moderne verkenner met tabbladen", false),
+            new DhApp("DHMail", "Mail, calendar and contacts", "Mail, agenda en contacten", false),
+            new DhApp("DHTerminal", "Terminal with every shell and WSL distro", "Terminal met elke shell en WSL-distro", false),
+            new DhApp("DHIcarus", "Icarus, your assistant on the desktop", "Icarus, je assistent op het bureaublad", true),
         };
 
         public static Version Own
@@ -152,15 +155,15 @@ namespace DHIcarus
                 catch (WebException e)
                 {
                     var response = e.Response as HttpWebResponse;
-                    app.Error = response == null ? "geen verbinding met GitHub"
-                        : response.StatusCode == HttpStatusCode.NotFound ? "nog geen release op GitHub"
-                        : (int)response.StatusCode == 403 ? "GitHub limiet bereikt, probeer later"
-                        : "GitHub gaf fout " + (int)response.StatusCode;
+                    app.Error = response == null ? Settings.T("no connection to GitHub", "geen verbinding met GitHub")
+                        : response.StatusCode == HttpStatusCode.NotFound ? Settings.T("no release on GitHub yet", "nog geen release op GitHub")
+                        : (int)response.StatusCode == 403 ? Settings.T("GitHub limit reached, try again later", "GitHub limiet bereikt, probeer later")
+                        : Settings.T("GitHub error ", "GitHub gaf fout ") + (int)response.StatusCode;
                     return null;
                 }
                 catch (Exception)
                 {
-                    app.Error = "kon de laatste versie niet lezen";
+                    app.Error = Settings.T("could not read the latest version", "kon de laatste versie niet lezen");
                     return null;
                 }
             });
@@ -227,7 +230,7 @@ namespace DHIcarus
                 if (!string.Equals(hash, release.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     File.Delete(part);
-                    throw new InvalidDataException("De download is beschadigd.");
+                    throw new InvalidDataException(Settings.T("The download is damaged.", "De download is beschadigd."));
                 }
             }
             if (File.Exists(file)) File.Delete(file);

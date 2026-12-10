@@ -43,6 +43,14 @@ namespace DHIcarus
             Style(Handle);
         }
 
+        // Takes on the current theme; the menu is rebuilt each time it opens.
+        public void Restyle()
+        {
+            BackColor = Theme.Page;
+            ForeColor = Theme.Text;
+            if (IsHandleCreated) Style(Handle);
+        }
+
         public static void Style(IntPtr handle)
         {
             Theme.RoundCorners(handle, false);
@@ -98,6 +106,7 @@ namespace DHIcarus
             drop.Font = Font;
             drop.MinimumSize = new Size(Theme.S(180), 0);
             drop.HandleCreated += (s, e) => Style(drop.Handle);
+            drop.Opening += (s, e) => { drop.BackColor = Theme.Page; if (drop.IsHandleCreated) Style(drop.Handle); };
             Items.Add(item);
             return item;
         }

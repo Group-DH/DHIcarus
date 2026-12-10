@@ -17,14 +17,9 @@ namespace DHIcarus
     {
         static readonly HashSet<string> Keywords = new HashSet<string>
         {
-            "while", "if", "for", "int", "def", "return", "import", "throw", "new", "true", "false", "const", "let",
+            "while", "if", "for", "int", "def", "return", "import", "throw", "new", "true", "false", "const", "let", "await",
             "func", "SELECT", "FROM", "WHERE", "git", "sudo", "fmt"
         };
-        static readonly Color CodeBg = Theme.Page;
-        static readonly Color Kw = Theme.Brand;
-        static readonly Color Str = Color.FromArgb(126, 226, 184);
-        static readonly Color Num = Color.FromArgb(245, 169, 127);
-        static readonly Color Fn = Theme.Title;
 
         readonly Font speechFont = Theme.SemiboldFont(13);
         readonly Font codeFont;
@@ -97,7 +92,7 @@ namespace DHIcarus
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             var box = new RectangleF(m, m, bw, bh);
             float tailX = (float)Math.Max(m + 14 * s, Math.Min(m + bw - 14 * s, anchorX - bx + m));
-            Color fill = code != null ? CodeBg : Color.White;
+            Color fill = code != null ? Theme.Page : Color.White;
             Color edge = code != null ? Theme.Line : Theme.Brand;
             using (var path = Theme.Rounded(box, code != null ? 10 * s : 12 * s))
             {
@@ -191,7 +186,7 @@ namespace DHIcarus
                 if (!code.ShowResult)
                 {
                     string dots3 = new string('.', 1 + (int)(code.Running * 6) % 3);
-                    using (var b = new SolidBrush(Theme.Muted)) g.DrawString("uitvoeren" + dots3, codeFont, b, left, y, mono);
+                    using (var b = new SolidBrush(Theme.Muted)) g.DrawString(Settings.T("running", "uitvoeren") + dots3, codeFont, b, left, y, mono);
                 }
                 else
                 {
@@ -216,20 +211,20 @@ namespace DHIcarus
                     i++;
                     while (i < line.Length && line[i] != c) i++;
                     i = Math.Min(line.Length, i + 1);
-                    color = Str;
+                    color = Theme.CodeString;
                 }
                 else if (char.IsDigit(c) || (c == '#' && i + 1 < line.Length && Uri.IsHexDigit(line[i + 1])))
                 {
                     i++;
                     while (i < line.Length && (char.IsLetterOrDigit(line[i]) || line[i] == '.' || line[i] == '%')) i++;
-                    color = Num;
+                    color = Theme.CodeNumber;
                 }
                 else if (char.IsLetter(c) || c == '_')
                 {
                     while (i < line.Length && (char.IsLetterOrDigit(line[i]) || line[i] == '_')) i++;
                     string word = line.Substring(start, i - start);
-                    if (Keywords.Contains(word)) color = Kw;
-                    else if (i < line.Length && line[i] == '(') color = Fn;
+                    if (Keywords.Contains(word)) color = Theme.Brand;
+                    else if (i < line.Length && line[i] == '(') color = Theme.AccentInk;
                 }
                 else if (c == '$' && i == 0)
                 {

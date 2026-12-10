@@ -124,7 +124,7 @@ namespace DHIcarus
 
         public static void Uninstall(bool quiet)
         {
-            if (!quiet && MessageBox.Show("Wil je DHIcarus verwijderen? Icarus zal je missen.", "DHIcarus", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (!quiet && MessageBox.Show("Do you want to remove DHIcarus? Icarus will miss you.", "DHIcarus", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             StopRunning();
             Settings.SetAutostart(false);
             TryDelete(StartMenu);
@@ -138,7 +138,7 @@ namespace DHIcarus
                 WindowStyle = ProcessWindowStyle.Hidden,
                 UseShellExecute = false
             });
-            if (!quiet) MessageBox.Show("DHIcarus is verwijderd. Tot ziens!", "DHIcarus", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!quiet) MessageBox.Show("DHIcarus has been removed. Goodbye!", "DHIcarus", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         static void Shortcut(string path)
@@ -152,7 +152,7 @@ namespace DHIcarus
                 lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { Exe });
                 lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { Dir });
                 lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, link, new object[] { Exe + ",0" });
-                lt.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { "Icarus, de assistent van Group DH" });
+                lt.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { "Icarus, the Group DH assistant" });
                 lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
             }
             catch { }
@@ -178,44 +178,42 @@ namespace DHIcarus
         {
             bool update = Installer.Installed;
             Settings.Load();
-            Text = update ? "DHIcarus bijwerken" : "DHIcarus installeren";
+            Text = update ? "Update DHIcarus" : "Install DHIcarus";
             StartPosition = FormStartPosition.CenterScreen;
             int pad = Theme.S(26), width = Theme.S(460), inner = width - pad * 2;
             try { logo = Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("apps.DHIcarus.png")); } catch { }
 
-            var title = MakeLabel(update ? "Icarus bijwerken" : "Welkom bij Icarus", Theme.UiFont(21, FontStyle.Bold), Theme.Title);
+            var title = MakeLabel(update ? "Update Icarus" : "Welcome to Icarus", Theme.UiFont(21, FontStyle.Bold), Theme.Title);
             title.SetBounds(pad + Theme.S(74), Theme.S(30), inner - Theme.S(74), Theme.S(30));
-            var by = MakeLabel("De assistent van Group DH  ·  v" + Apps.Own, Theme.UiFont(13.5f), Theme.Muted);
+            var by = MakeLabel("The Group DH assistant  ·  v" + Apps.Own, Theme.UiFont(13.5f), Theme.Muted);
             by.SetBounds(pad + Theme.S(74), Theme.S(62), inner - Theme.S(74), Theme.S(20));
-            var intro = MakeLabel("Icarus wandelt over je bureaublad, klimt op je vensters, schrijft af en toe een stukje code en houdt je DH apps up-to-date.", Theme.UiFont(14), Theme.Text);
-            intro.SetBounds(pad, Theme.S(108), inner, Theme.S(44));
 
-            var ask = MakeLabel("Hoe mag Icarus je noemen?", Theme.SemiboldFont(14), Theme.Text);
-            ask.SetBounds(pad, Theme.S(166), inner, Theme.S(22));
-            name.SetBounds(pad, Theme.S(192), inner, Theme.S(38));
+            var ask = MakeLabel("What should Icarus call you?", Theme.SemiboldFont(14), Theme.Text);
+            ask.SetBounds(pad, Theme.S(112), inner, Theme.S(22));
+            name.SetBounds(pad, Theme.S(138), inner, Theme.S(38));
             name.Box.Text = Settings.Name;
             name.Box.MaxLength = 32;
-            name.Box.AccessibleName = "Je naam";
+            name.Box.AccessibleName = "Your name";
             name.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } };
             error = MakeLabel("", Theme.UiFont(12.5f), Theme.Danger);
-            error.SetBounds(pad, Theme.S(232), inner, Theme.S(20));
+            error.SetBounds(pad, Theme.S(178), inner, Theme.S(20));
 
-            autostart = new DhSwitch("Starten wanneer Windows opstart", !update || Settings.Autostart);
-            autostart.SetBounds(pad, Theme.S(256), inner, Theme.S(34));
-            desktop = new DhSwitch("Snelkoppeling op het bureaublad", !update || Installer.HasDesktopShortcut);
-            desktop.SetBounds(pad, Theme.S(292), inner, Theme.S(34));
+            autostart = new DhSwitch("Start when Windows starts", !update || Settings.Autostart);
+            autostart.SetBounds(pad, Theme.S(202), inner, Theme.S(34));
+            desktop = new DhSwitch("Shortcut on the desktop", !update || Installer.HasDesktopShortcut);
+            desktop.SetBounds(pad, Theme.S(238), inner, Theme.S(34));
 
-            install = new DhButton(update ? "Bijwerken" : "Installeren", true);
+            install = new DhButton(update ? "Update" : "Install", true);
             install.Width = Math.Max(Theme.S(120), install.PreferredWidth());
-            cancel = new DhButton("Annuleren", false);
+            cancel = new DhButton("Cancel", false);
             cancel.Width = Math.Max(Theme.S(110), cancel.PreferredWidth());
-            int by2 = Theme.S(350);
+            int by2 = Theme.S(296);
             install.Location = new Point(width - pad - install.Width, by2);
             cancel.Location = new Point(install.Left - Theme.S(10) - cancel.Width, by2);
             install.Click += (s, e) => Go();
             cancel.Click += (s, e) => Close();
 
-            Controls.AddRange(new Control[] { title, by, intro, ask, name, error, autostart, desktop, cancel, install });
+            Controls.AddRange(new Control[] { title, by, ask, name, error, autostart, desktop, cancel, install });
             ClientSize = new Size(width, by2 + install.Height + pad);
             AcceptButton = null;
             KeyPreview = true;
@@ -247,12 +245,12 @@ namespace DHIcarus
             string value = name.Box.Text.Trim();
             if (value.Length == 0)
             {
-                error.Text = "Vul je naam in, dan weet Icarus wie je bent.";
+                error.Text = "Fill in your name, so Icarus knows who you are.";
                 name.Box.Focus();
                 return;
             }
             install.Enabled = cancel.Enabled = false;
-            install.Text = "Bezig…";
+            install.Text = "Installing…";
             Cursor = Cursors.WaitCursor;
             try
             {
@@ -264,8 +262,8 @@ namespace DHIcarus
             {
                 Cursor = Cursors.Default;
                 install.Enabled = cancel.Enabled = true;
-                install.Text = "Opnieuw proberen";
-                error.Text = "Installeren lukte niet: " + ex.Message;
+                install.Text = "Try again";
+                error.Text = "Could not install: " + ex.Message;
             }
         }
     }

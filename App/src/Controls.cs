@@ -219,7 +219,7 @@ namespace DHIcarus
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            Theme.DarkWindow(Handle);
+            Theme.StyleWindow(Handle);
         }
 
         protected override void OnPaint(PaintEventArgs e)

@@ -40,7 +40,7 @@ namespace DHIcarus
                 }
                 catch (Exception e)
                 {
-                    MessageBox.Show("Icarus bijwerken lukte niet: " + e.Message, "DHIcarus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("Could not update Icarus: " + e.Message, "DHIcarus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 return;
             }
@@ -61,6 +61,7 @@ namespace DHIcarus
                 catch (AbandonedMutexException) { owned = true; }
                 if (!owned) return;
                 Settings.Load();
+                Theme.Apply();
                 Application.Run(new PetContext(updated, args.Contains("--installed")));
                 mutex.ReleaseMutex();
             }

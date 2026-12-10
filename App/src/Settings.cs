@@ -20,6 +20,16 @@ namespace DHIcarus
         public static bool Talk = true;
         public static bool Roam = true;
         public static string Name = "";
+        public static string Theme = "light";
+        public static string Language = "en";
+
+        public static bool Dutch { get { return Language == "nl"; } }
+
+        // Picks the English or the Dutch text, by the language setting.
+        public static string T(string english, string dutch)
+        {
+            return Dutch ? dutch : english;
+        }
 
         public static void Load()
         {
@@ -30,6 +40,9 @@ namespace DHIcarus
                 Talk = ReadInt(key, "Talk", 1) != 0;
                 Roam = ReadInt(key, "Roam", 1) != 0;
                 Name = (key.GetValue("Name") as string ?? "").Trim();
+                string theme = key.GetValue("Theme") as string;
+                Theme = theme == "dark" || theme == "system" ? theme : "light";
+                Language = key.GetValue("Language") as string == "nl" ? "nl" : "en";
             }
         }
 
@@ -47,6 +60,8 @@ namespace DHIcarus
                 key.SetValue("Talk", Talk ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("Roam", Roam ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("Name", Name ?? "", RegistryValueKind.String);
+                key.SetValue("Theme", Theme, RegistryValueKind.String);
+                key.SetValue("Language", Language, RegistryValueKind.String);
             }
         }
 

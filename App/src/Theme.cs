@@ -11,25 +11,78 @@ using System.Windows.Forms;
 
 namespace DHIcarus
 {
-    // The dark theme of the Group DH apps (DHFile, DHMail, DHTerminal).
+    // The light and dark themes of the Group DH apps (DHFile, DHMail, DHTerminal). Light out of the box.
     static class Theme
     {
         public static readonly Color Brand = Color.FromArgb(79, 148, 240);
-        public static readonly Color Text = Color.FromArgb(237, 239, 242);
-        public static readonly Color Muted = Color.FromArgb(163, 173, 184);
-        public static readonly Color Title = Color.FromArgb(134, 182, 255);
-        public static readonly Color Accent = Color.FromArgb(15, 84, 174);
-        public static readonly Color AccentInk = Color.FromArgb(134, 182, 255);
-        public static readonly Color AccentHover = Mix(Accent, Color.White, 0.12);
-        public static readonly Color Success = Color.FromArgb(27, 175, 122);
-        public static readonly Color Danger = Color.FromArgb(248, 113, 113);
-        public static readonly Color Page = Color.FromArgb(13, 16, 22);
-        public static readonly Color Surface = Color.FromArgb(20, 25, 36);
-        public static readonly Color Surface2 = Color.FromArgb(26, 32, 48);
-        public static readonly Color Line = Mix(Page, Color.FromArgb(128, 128, 128), 0.22);
-        public static readonly Color LineSoft = Mix(Page, Color.FromArgb(128, 128, 128), 0.13);
-        public static readonly Color Hover = Mix(Page, Color.FromArgb(128, 128, 128), 0.12);
-        public static readonly Color Tint = Mix(Page, Accent, 0.22);
+        public static Color Text, Muted, Title, Accent, AccentInk, AccentHover, Success, Danger;
+        public static Color Page, Surface, Surface2, Line, LineSoft, Hover, Tint;
+        public static Color CodeString, CodeNumber;
+        public static bool Dark;
+
+        static Theme()
+        {
+            Apply();
+        }
+
+        // Picks light, dark or the Windows app mode, from the setting.
+        public static void Apply()
+        {
+            Dark = Settings.Theme == "dark" || (Settings.Theme == "system" && SystemDark());
+            var gray = Color.FromArgb(128, 128, 128);
+            if (Dark)
+            {
+                Text = Color.FromArgb(237, 239, 242);
+                Muted = Color.FromArgb(163, 173, 184);
+                Title = Color.FromArgb(134, 182, 255);
+                Accent = Color.FromArgb(15, 84, 174);
+                AccentInk = Color.FromArgb(134, 182, 255);
+                Success = Color.FromArgb(27, 175, 122);
+                Danger = Color.FromArgb(248, 113, 113);
+                Page = Color.FromArgb(13, 16, 22);
+                Surface = Color.FromArgb(20, 25, 36);
+                Surface2 = Color.FromArgb(26, 32, 48);
+                Line = Mix(Page, gray, 0.22);
+                LineSoft = Mix(Page, gray, 0.13);
+                Hover = Mix(Page, gray, 0.12);
+                Tint = Mix(Page, Accent, 0.22);
+                CodeString = Color.FromArgb(126, 226, 184);
+                CodeNumber = Color.FromArgb(245, 169, 127);
+            }
+            else
+            {
+                Text = Color.FromArgb(12, 14, 17);
+                Muted = Color.FromArgb(79, 90, 102);
+                Title = Color.FromArgb(79, 148, 240);
+                Accent = Color.FromArgb(79, 148, 240);
+                AccentInk = Color.FromArgb(15, 84, 174);
+                Success = Color.FromArgb(25, 140, 98);
+                Danger = Color.FromArgb(231, 76, 60);
+                Page = Color.FromArgb(246, 247, 249);
+                Surface = Color.White;
+                Surface2 = Color.FromArgb(238, 241, 245);
+                Line = Mix(Page, gray, 0.2);
+                LineSoft = Mix(Page, gray, 0.13);
+                Hover = Mix(Page, gray, 0.09);
+                Tint = Mix(Page, Accent, 0.12);
+                CodeString = Color.FromArgb(19, 121, 91);
+                CodeNumber = Color.FromArgb(180, 83, 9);
+            }
+            AccentHover = Mix(Accent, Color.White, 0.12);
+        }
+
+        static bool SystemDark()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    object value = key == null ? null : key.GetValue("AppsUseLightTheme");
+                    return value is int && (int)value == 0;
+                }
+            }
+            catch { return false; }
+        }
 
         public static float Dpi = 1;
 
@@ -88,12 +141,12 @@ namespace DHIcarus
                 g.DrawPath(p, path);
         }
 
-        // Dark title bar and rounded corners on Windows 11.
-        public static void DarkWindow(IntPtr handle)
+        // A title bar in the theme, and rounded corners on Windows 11.
+        public static void StyleWindow(IntPtr handle)
         {
             try
             {
-                int on = 1;
+                int on = Dark ? 1 : 0;
                 Native.DwmSetWindowAttribute(handle, 20, ref on, 4);
                 int round = 2;
                 Native.DwmSetWindowAttribute(handle, 33, ref round, 4);
