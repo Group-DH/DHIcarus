@@ -444,6 +444,7 @@ namespace DHIcarus
             pose.EyeOpen = (float)open;
             pose.Expression = dizzy ? Expr.Dizzy : happy ? Expr.Happy : Expr.Normal;
             pose.Z = mode == Mode.Sleep ? (float)t : -1;
+            pose.Outline = 1.2f * dpi / scale;
             pose.Shadow = airborne ? 0 : 0.2f;
             pose.ShadowScale = Math.Max(0.6f, 1 + pose.OffY / 40);
             Present();

@@ -18,7 +18,7 @@ namespace DHIcarus
         public float OffX, OffY, Lean, BodyRot, GazeX, GazeY;
         public float SqX = 1, SqY = 1, Breathe = 1, EyeOpen = 1;
         public float FootLX, FootRX, FootLLift, FootRLift;
-        public float Shadow = 0.2f, ShadowScale = 1, Z = -1;
+        public float Shadow = 0.2f, ShadowScale = 1, Z = -1, Outline;
         public bool Feet = true;
         public Expr Expression = Expr.Normal;
     }
@@ -49,28 +49,13 @@ namespace DHIcarus
             g.RotateTransform(p.Lean);
             g.ScaleTransform(p.SqX, p.SqY);
             g.TranslateTransform(-60, -122);
-            if (p.Feet)
+            if (p.Outline > 0)
             {
-                using (var b = new SolidBrush(Foot))
-                {
-                    g.FillEllipse(b, 46 + p.FootLX - 11, 115 - p.FootLLift - 7, 22, 14);
-                    g.FillEllipse(b, 74 + p.FootRX - 11, 115 - p.FootRLift - 7, 22, 14);
-                }
+                DrawFeet(g, p, Color.White, p.Outline);
+                DrawBody(g, p, Color.White, p.Outline);
             }
-            var body = g.Save();
-            g.TranslateTransform(60, 62);
-            g.RotateTransform(p.BodyRot);
-            g.ScaleTransform(p.Breathe, p.Breathe);
-            g.TranslateTransform(-60, -62);
-            using (var path = new GraphicsPath())
-            using (var b = new SolidBrush(Body))
-            using (var pen = new Pen(Body, 30) { LineJoin = LineJoin.Round })
-            {
-                path.AddPolygon(Hex);
-                g.FillPath(b, path);
-                g.DrawPath(pen, path);
-            }
-            g.Restore(body);
+            DrawFeet(g, p, Foot, 0);
+            DrawBody(g, p, Body, 0);
             if (p.Z >= 0)
             {
                 for (int i = 0; i < 2; i++)
@@ -115,6 +100,34 @@ namespace DHIcarus
                 }
             }
             g.Restore(root);
+        }
+
+        static void DrawFeet(Graphics g, Pose p, Color color, float grow)
+        {
+            if (!p.Feet) return;
+            using (var b = new SolidBrush(color))
+            {
+                g.FillEllipse(b, 46 + p.FootLX - 11 - grow, 115 - p.FootLLift - 7 - grow, 22 + grow * 2, 14 + grow * 2);
+                g.FillEllipse(b, 74 + p.FootRX - 11 - grow, 115 - p.FootRLift - 7 - grow, 22 + grow * 2, 14 + grow * 2);
+            }
+        }
+
+        static void DrawBody(Graphics g, Pose p, Color color, float grow)
+        {
+            var state = g.Save();
+            g.TranslateTransform(60, 62);
+            g.RotateTransform(p.BodyRot);
+            g.ScaleTransform(p.Breathe, p.Breathe);
+            g.TranslateTransform(-60, -62);
+            using (var path = new GraphicsPath())
+            using (var b = new SolidBrush(color))
+            using (var pen = new Pen(color, 30 + grow * 2) { LineJoin = LineJoin.Round })
+            {
+                path.AddPolygon(Hex);
+                g.FillPath(b, path);
+                g.DrawPath(pen, path);
+            }
+            g.Restore(state);
         }
 
         static void Capsule(Graphics g, Brush b, float cx, float cy, float w, float h)

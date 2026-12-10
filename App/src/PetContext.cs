@@ -15,7 +15,7 @@ namespace DHIcarus
 {
     sealed class PetContext : ApplicationContext
     {
-        static readonly float[] Sizes = { 0.35f, 0.5f, 0.7f };
+        static readonly float[] Sizes = { 0.25f, 0.35f, 0.5f };
         static readonly string[] SizeNames = { "Klein", "Normaal", "Groot" };
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string SettingsKey = @"Software\Group DH\DHIcarus";
