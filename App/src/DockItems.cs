@@ -17,7 +17,7 @@ using System.Text;
 
 namespace DHIcarus
 {
-    enum DockKind { Start, App, Trash }
+    enum DockKind { Start, App }
 
     sealed class DockItem
     {
@@ -332,11 +332,6 @@ namespace DHIcarus
         public static void CloseAll(DockItem item)
         {
             foreach (var hwnd in item.Windows) Native.PostMessage(hwnd, 0x10, IntPtr.Zero, IntPtr.Zero);
-        }
-
-        public static void OpenTrash()
-        {
-            try { Process.Start("explorer.exe", "shell:RecycleBinFolder"); } catch { }
         }
 
         public static void Run(string file)

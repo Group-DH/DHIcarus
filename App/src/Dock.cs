@@ -26,7 +26,6 @@ namespace DHIcarus
 
         readonly List<string> pins;
         readonly DockItem start = new DockItem { Kind = DockKind.Start, Key = "start" };
-        readonly DockItem trash = new DockItem { Kind = DockKind.Trash, Key = "trash" };
         readonly DhMenu menu = new DhMenu();
         readonly Font tipFont = Theme.UiFont(12.5f), timeFont = Theme.SemiboldFont(12.5f), dateFont = Theme.UiFont(11f), letterFont = Theme.SemiboldFont(15f), badgeFont = Theme.SemiboldFont(10.5f);
         List<DockItem> items = new List<DockItem>();
@@ -190,7 +189,6 @@ namespace DHIcarus
             }
             if (stale && sinceReload >= 0.25) Reload();
             var row = Row();
-            row.Add(trash);
             int at = hovered == null ? -1 : row.IndexOf(hovered);
             for (int i = 0; i < row.Count; i++)
             {
@@ -292,16 +290,15 @@ namespace DHIcarus
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            trash.Name = Settings.T("Recycle Bin", "Prullenbak", "Corbeille", "Papierkorb");
             start.Name = "Start";
 
-            float d = Theme.Dpi, gap = Theme.S(6), line = Theme.S(1);
+            float d = Theme.Dpi, gap = Theme.S(6);
             bar = new RectangleF(0, area.Height - Theme.S(Reserve), area.Width, Theme.S(Reserve));
             using (var b = new SolidBrush(BarColor)) g.FillRectangle(b, bar);
             using (var p = new Pen(Edge, 1)) g.DrawLine(p, 0, bar.Y + 0.5f, area.Width, bar.Y + 0.5f);
 
             var row = Row();
-            float width = row.Sum(i => i.Size * d) + gap * row.Count + gap + line + trash.Size * d;
+            float width = row.Sum(i => i.Size * d) + gap * (row.Count - 1);
             float x = (float)Math.Round((area.Width - width) / 2), bottom = bar.Bottom - Theme.S(7);
             IntPtr foreground = Native.GetForegroundWindow();
             foreach (var item in row)
@@ -309,9 +306,6 @@ namespace DHIcarus
                 DrawItem(g, item, x, bottom, gap, foreground);
                 x += item.Size * d + gap;
             }
-            Separator(g, x);
-            x += line + gap;
-            DrawItem(g, trash, x, bottom, gap, foreground);
 
             DrawStatus(g);
             if (hovered != null) Tip(g, hovered.Name, hovered.Box);
@@ -375,12 +369,6 @@ namespace DHIcarus
             if (battery) Glyphs.Draw(g, "battery", new RectangleF(x, iy, iconSize, iconSize), color, (int)Math.Round(power.BatteryLifePercent * 100));
         }
 
-        void Separator(Graphics g, float x)
-        {
-            using (var p = new Pen(Edge, 1))
-                g.DrawLine(p, x, bar.Y + Theme.S(11), x, bar.Bottom - Theme.S(11));
-        }
-
         void DrawItem(Graphics g, DockItem item, float x, float bottom, float gap, IntPtr foreground)
         {
             float s = item.Size * Theme.Dpi;
@@ -400,8 +388,7 @@ namespace DHIcarus
             {
                 Theme.FillRounded(g, Theme.Dark ? Color.FromArgb(31, 36, 48) : Color.White, r, radius);
                 Theme.StrokeRounded(g, Theme.Dark ? Color.FromArgb(52, 58, 72) : Color.FromArgb(222, 227, 234), RectangleF.Inflate(r, -0.5f, -0.5f), radius, 1);
-                if (item.Kind == DockKind.Trash) Glyphs.Draw(g, "trash", Inset(r, 0.22f), Theme.Brand);
-                else if (item.Icon != null) g.DrawImage(item.Icon, Inset(r, 0.15f));
+                if (item.Icon != null) g.DrawImage(item.Icon, Inset(r, 0.15f));
                 else
                 {
                     string letter = string.IsNullOrEmpty(item.Name) ? "?" : item.Name.Substring(0, 1).ToUpperInvariant();
@@ -447,7 +434,6 @@ namespace DHIcarus
 
         DockItem Hit(Point p)
         {
-            if (trash.Box.Contains(p)) return trash;
             foreach (var item in Row())
                 if (item.Box.Contains(p)) return item;
             return null;
@@ -555,7 +541,6 @@ namespace DHIcarus
             switch (item.Kind)
             {
                 case DockKind.Start: DockItems.Press(0x5B); break;
-                case DockKind.Trash: DockItems.OpenTrash(); break;
                 default:
                     if (item.IsIcarus) OpenApps();
                     else DockItems.Activate(item);

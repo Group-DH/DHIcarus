@@ -43,13 +43,6 @@ namespace DHIcarus
                         g.DrawPolygon(p, Hexagon(12, 12, 9.4f));
                         g.FillPolygon(b, Hexagon(12, 12, 4.2f));
                         break;
-                    case "trash":
-                        g.DrawLine(p, 4, 7, 20, 7);
-                        g.DrawLines(p, new[] { new PointF(9, 7), new PointF(9, 4.5f), new PointF(15, 4.5f), new PointF(15, 7) });
-                        g.DrawLines(p, new[] { new PointF(6, 7), new PointF(7, 20), new PointF(17, 20), new PointF(18, 7) });
-                        g.DrawLine(p, 10, 11, 10, 16.5f);
-                        g.DrawLine(p, 14, 11, 14, 16.5f);
-                        break;
                     case "wifi":
                         g.DrawArc(level >= 3 ? p : dim, 2, 9, 20, 20, 225, 90);
                         g.DrawArc(level >= 2 ? p : dim, 5.5f, 12.5f, 13, 13, 225, 90);
