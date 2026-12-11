@@ -26,6 +26,8 @@ namespace DHIcarus
         public static string Language = "en";
         public static string Birthday = "";
         public static int CelebratedYear;
+        public static bool Link;
+        public static int LinkSide;
 
         public static readonly string SharedFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Group DH");
         public const string SharedThemeFile = "theme.json";
@@ -74,6 +76,8 @@ namespace DHIcarus
             Language = NormalizeLanguage(key.GetValue("Language") as string);
             Birthday = ParseBirthday(key.GetValue("Birthday") as string) ?? "";
             CelebratedYear = ReadInt(key, "CelebratedYear", 0);
+            Link = ReadInt(key, "Link", 0) != 0;
+            LinkSide = Math.Max(0, Math.Min(3, ReadInt(key, "LinkSide", 0)));
         }
 
         public static string ParseBirthday(string text)
@@ -166,6 +170,8 @@ namespace DHIcarus
                 key.SetValue("Language", Language, RegistryValueKind.String);
                 key.SetValue("Birthday", Birthday ?? "", RegistryValueKind.String);
                 key.SetValue("CelebratedYear", CelebratedYear, RegistryValueKind.DWord);
+                key.SetValue("Link", Link ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("LinkSide", LinkSide, RegistryValueKind.DWord);
             }
         }
 

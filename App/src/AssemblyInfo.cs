@@ -11,5 +11,5 @@ using System.Reflection;
 [assembly: AssemblyDescription("DHIcarus, Icarus walking around on your desktop, by Group DH.")]
 [assembly: AssemblyCompany("Group DH")]
 [assembly: AssemblyCopyright("Copyright © Group DH")]
-[assembly: AssemblyVersion("1.6.0")]
-[assembly: AssemblyFileVersion("1.6.0")]
+[assembly: AssemblyVersion("1.7.0")]
+[assembly: AssemblyFileVersion("1.7.0")]

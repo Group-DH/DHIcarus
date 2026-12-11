@@ -244,6 +244,17 @@ namespace DHIcarus
                         g.DrawBezier(p, 5, 19.5f, 6, 16, 8.8f, 14.5f, 12, 14.5f);
                         g.DrawBezier(p, 12, 14.5f, 15.2f, 14.5f, 18, 16, 19, 19.5f);
                         break;
+                    case "screen":
+                        Theme.StrokeRounded(g, color, new RectangleF(3, 4.5f, 18, 12), 2, 1.7f);
+                        g.DrawLine(p, 12, 16.5f, 12, 19.5f);
+                        g.DrawLine(p, 8, 19.5f, 16, 19.5f);
+                        break;
+                    case "screens":
+                        Theme.StrokeRounded(g, color, new RectangleF(2.5f, 8.5f, 13, 9), 1.5f, 1.7f);
+                        g.DrawLine(p, 9, 17.5f, 9, 20);
+                        g.DrawLine(p, 6, 20, 12, 20);
+                        g.DrawLines(p, new[] { new PointF(8.5f, 6), new PointF(8.5f, 4), new PointF(21.5f, 4), new PointF(21.5f, 13), new PointF(18, 13) });
+                        break;
                     case "hex":
                         var hex = new PointF[6];
                         for (int i = 0; i < 6; i++)

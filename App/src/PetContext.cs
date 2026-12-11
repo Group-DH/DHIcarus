@@ -55,12 +55,16 @@ namespace DHIcarus
         bool quitting;
         Pet menuTarget;
         readonly AppsPanel panel;
+        readonly Link link;
         Talk talk;
 
         public PetContext(bool updated, bool installed, Point? drop)
         {
             invoker.CreateControl();
+            Share.RestoreCursor();
             panel = new AppsPanel(SelfUpdate);
+            link = new Link(invoker);
+            link.Notice += text => Speak(Helper(), text, 4);
             var icon = new Icon(Icon.ExtractAssociatedIcon(Application.ExecutablePath), SystemInformation.SmallIconSize);
             menu.Opening += (s, e) => { LayeredForm.Paused = true; BuildMenu(); e.Cancel = false; };
             menu.Closed += (s, e) =>
@@ -106,6 +110,7 @@ namespace DHIcarus
             timer.Interval = 15;
             timer.Tick += (s, e) => Tick();
             timer.Start();
+            if (Settings.Link) link.Start();
         }
 
         void Tick()
@@ -446,6 +451,7 @@ namespace DHIcarus
             if (quitting || lastForeign == IntPtr.Zero || !Native.IsWindow(lastForeign) || Native.IsIconic(lastForeign)) return;
             var fg = Native.GetForegroundWindow();
             if (fg != IntPtr.Zero && !IsOurs(fg) && !IsShell(fg)) return;
+            if (fg != IntPtr.Zero && Control.FromHandle(fg) is DhDialog) return;
             Native.SetForegroundWindow(lastForeign);
         }
 
@@ -583,7 +589,26 @@ namespace DHIcarus
             bool autostart = Settings.Autostart;
             menu.AddSwitch(Settings.T("Start with Windows", "Starten met Windows", "Démarrer avec Windows", "Mit Windows starten"), "power", autostart, () => Settings.SetAutostart(!autostart));
             menu.AddSeparator();
+            menu.AddSwitch(Settings.T("Find other computers", "Andere computers zoeken", "Chercher d'autres ordinateurs", "Andere Computer suchen"), "screens", Settings.Link, ToggleLink);
+            if (Settings.Link) menu.Add(Settings.T("Other computers…", "Andere computers…", "Autres ordinateurs…", "Andere Computer…"), "screen", () => LinkWindow.ShowFor(link));
+            menu.AddSeparator();
             menu.AddDanger(Settings.T("Quit", "Afsluiten", "Quitter", "Beenden"), "close", Quit);
+        }
+
+        void ToggleLink()
+        {
+            Settings.Link = !Settings.Link;
+            Settings.Save();
+            if (Settings.Link)
+            {
+                link.Start();
+                LinkWindow.ShowFor(link);
+            }
+            else
+            {
+                link.Stop();
+                LinkWindow.CloseOpen();
+            }
         }
 
         void WatchTheme()
@@ -665,6 +690,9 @@ namespace DHIcarus
             if (themeWatcher != null) themeWatcher.Dispose();
             senses.Dispose();
             summon.Dispose();
+            LinkWindow.CloseOpen();
+            link.Dispose();
+            Share.RestoreCursor();
             foreach (var pet in pets.ToArray()) pet.Close();
             quitSignal.Dispose();
             ExitThread();
