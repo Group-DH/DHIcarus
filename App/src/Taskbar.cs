@@ -5,123 +5,57 @@
 **/
 
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace DHIcarus
 {
     static class Taskbar
     {
-        const uint GetStateMessage = 4, SetStateMessage = 10;
-        const int AutoHide = 1;
-        static bool guarded;
-
-        static IntPtr Main
+        [StructLayout(LayoutKind.Sequential)]
+        struct RECT
         {
-            get { return Native.FindWindow("Shell_TrayWnd", null); }
+            public int Left, Top, Right, Bottom;
         }
 
-        static List<IntPtr> Bars()
+        [StructLayout(LayoutKind.Sequential)]
+        struct APPBARDATA
         {
-            var bars = new List<IntPtr>();
-            Native.EnumWindows((hwnd, l) =>
-            {
-                var name = new StringBuilder(64);
-                Native.GetClassName(hwnd, name, name.Capacity);
-                string c = name.ToString();
-                if (c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") bars.Add(hwnd);
-                return true;
-            }, IntPtr.Zero);
-            return bars;
+            public int cbSize;
+            public IntPtr hWnd;
+            public uint uCallbackMessage, uEdge;
+            public RECT rc;
+            public IntPtr lParam;
         }
 
-        static Native.APPBARDATA Data()
-        {
-            return new Native.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Native.APPBARDATA)), hWnd = Main };
-        }
-
-        static int State()
-        {
-            var data = Data();
-            return (int)Native.SHAppBarMessage(GetStateMessage, ref data).ToUInt32();
-        }
-
-        static void SetState(int state)
-        {
-            var data = Data();
-            data.lParam = new IntPtr(state);
-            Native.SHAppBarMessage(SetStateMessage, ref data);
-        }
-
-        static bool Active(RegistryKey key)
-        {
-            object value = key == null ? null : key.GetValue("DockActive");
-            return value is int && (int)value == 1;
-        }
-
-        public static void Hide()
-        {
-            if (Main == IntPtr.Zero) return;
-            using (var key = Registry.CurrentUser.CreateSubKey(Settings.Key))
-            {
-                if (!Active(key))
-                {
-                    key.SetValue("TaskbarState", State(), RegistryValueKind.DWord);
-                    key.SetValue("DockActive", 1, RegistryValueKind.DWord);
-                }
-            }
-            KeepHidden();
-        }
-
-        public static void KeepHidden()
-        {
-            if (Main == IntPtr.Zero) return;
-            int state = State();
-            if ((state & AutoHide) == 0) SetState(state | AutoHide);
-            foreach (var bar in Bars())
-                if (Native.IsWindowVisible(bar)) Native.ShowWindow(bar, 0);
-        }
+        [DllImport("shell32.dll")] static extern UIntPtr SHAppBarMessage(uint message, ref APPBARDATA data);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int command);
 
         public static void Restore()
         {
-            int saved = 0;
-            using (var key = Registry.CurrentUser.OpenSubKey(Settings.Key, true))
-            {
-                if (!Active(key)) return;
-                object value = key.GetValue("TaskbarState");
-                if (value is int) saved = (int)value;
-                key.SetValue("DockActive", 0, RegistryValueKind.DWord);
-            }
-            if (Main != IntPtr.Zero) SetState(saved);
-            foreach (var bar in Bars()) Native.ShowWindow(bar, 8);
-        }
-
-        public static void Guard()
-        {
-            if (guarded) return;
-            guarded = true;
             try
             {
-                Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--guard " + Process.GetCurrentProcess().Id) { UseShellExecute = false, CreateNoWindow = true });
+                int saved = -1;
+                using (var key = Registry.CurrentUser.OpenSubKey(Settings.Key, true))
+                {
+                    if (key == null) return;
+                    object active = key.GetValue("DockActive"), state = key.GetValue("TaskbarState");
+                    if (active is int && (int)active == 1) saved = state is int ? (int)state : 0;
+                    foreach (var name in new[] { "DockActive", "TaskbarState", "Dock", "DockPins" }) key.DeleteValue(name, false);
+                }
+                if (saved < 0) return;
+                IntPtr main = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null);
+                if (main != IntPtr.Zero)
+                {
+                    var data = new APPBARDATA { cbSize = Marshal.SizeOf(typeof(APPBARDATA)), hWnd = main, lParam = new IntPtr(saved) };
+                    SHAppBarMessage(10, ref data);
+                }
+                foreach (var name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+                    for (IntPtr bar = FindWindowEx(IntPtr.Zero, IntPtr.Zero, name, null); bar != IntPtr.Zero; bar = FindWindowEx(IntPtr.Zero, bar, name, null))
+                        ShowWindow(bar, 8);
             }
             catch { }
-        }
-
-        public static void RunGuard(string[] args)
-        {
-            int index = Array.IndexOf(args, "--guard"), pid;
-            if (index < 0 || index + 1 >= args.Length || !int.TryParse(args[index + 1], out pid)) return;
-            try
-            {
-                using (var process = Process.GetProcessById(pid)) process.WaitForExit();
-            }
-            catch (ArgumentException) { }
-            catch (InvalidOperationException) { }
-            Restore();
         }
     }
 }

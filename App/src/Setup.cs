@@ -72,7 +72,7 @@ namespace DHIcarus
             }
         }
 
-        public static void Install(string name, string birthday, bool autostart, bool desktop, bool dock)
+        public static void Install(string name, string birthday, bool autostart, bool desktop)
         {
             StopRunning();
             Directory.CreateDirectory(Dir);
@@ -107,7 +107,6 @@ namespace DHIcarus
                 Settings.Load();
                 Settings.Name = name.Trim();
                 Settings.Birthday = birthday ?? "";
-                Settings.Dock = dock;
                 Settings.Save();
             }
             Settings.SetAutostart(autostart, Exe);
@@ -117,14 +116,13 @@ namespace DHIcarus
         {
             bool autostart = Settings.Autostart;
             WaitForExit(15000);
-            Install(null, null, autostart, HasDesktopShortcut, Settings.Dock);
+            Install(null, null, autostart, HasDesktopShortcut);
         }
 
         public static void Uninstall(bool quiet)
         {
             if (!quiet && MessageBox.Show("Do you want to remove DHIcarus? Icarus will miss you.", "DHIcarus", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             StopRunning();
-            Taskbar.Restore();
             Settings.SetAutostart(false);
             TryDelete(StartMenu);
             TryDelete(Desktop);
@@ -166,7 +164,7 @@ namespace DHIcarus
     {
         readonly DhInput name = new DhInput();
         readonly DhDatePicker birthday = new DhDatePicker();
-        readonly DhSwitch autostart, desktop, dock;
+        readonly DhSwitch autostart, desktop;
         readonly DhButton install, cancel;
         readonly Label error;
         readonly Image logo;
@@ -208,20 +206,18 @@ namespace DHIcarus
             autostart.SetBounds(pad, Theme.S(282), inner, Theme.S(34));
             desktop = new DhSwitch("Shortcut on the desktop", !update || Installer.HasDesktopShortcut);
             desktop.SetBounds(pad, Theme.S(318), inner, Theme.S(34));
-            dock = new DhSwitch("DH dock instead of the Windows taskbar", !update || Settings.Dock);
-            dock.SetBounds(pad, Theme.S(354), inner, Theme.S(34));
 
             install = new DhButton(update ? "Update" : "Install", true);
             install.Width = Math.Max(Theme.S(120), install.PreferredWidth());
             cancel = new DhButton("Cancel", false);
             cancel.Width = Math.Max(Theme.S(110), cancel.PreferredWidth());
-            int by2 = Theme.S(412);
+            int by2 = Theme.S(376);
             install.Location = new Point(width - pad - install.Width, by2);
             cancel.Location = new Point(install.Left - Theme.S(10) - cancel.Width, by2);
             install.Click += (s, e) => Go();
             cancel.Click += (s, e) => Close();
 
-            Controls.AddRange(new Control[] { title, by, ask, name, askBirthday, birthday, hint, error, autostart, desktop, dock, cancel, install });
+            Controls.AddRange(new Control[] { title, by, ask, name, askBirthday, birthday, hint, error, autostart, desktop, cancel, install });
             ClientSize = new Size(width, by2 + install.Height + pad);
             AddTitleBar();
             AcceptButton = null;
@@ -264,7 +260,7 @@ namespace DHIcarus
             Cursor = DhCursors.Wait;
             try
             {
-                Installer.Install(value, day, autostart.On, desktop.On, dock.On);
+                Installer.Install(value, day, autostart.On, desktop.On);
                 Done = true;
                 Close();
             }

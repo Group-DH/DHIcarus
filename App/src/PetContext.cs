@@ -55,7 +55,6 @@ namespace DHIcarus
         bool quitting;
         Pet menuTarget;
         readonly AppsPanel panel;
-        Dock dock;
         Talk talk;
 
         public PetContext(bool updated, bool installed, Point? drop)
@@ -98,8 +97,6 @@ namespace DHIcarus
             summon = new Summon();
             summon.Requested += Summoned;
             if (drop.HasValue) pets[0].DropFrom(drop.Value);
-            if (Settings.Dock) EnableDock();
-            Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
             greeting = updated ? Settings.T("I've been updated to v", "Ik ben bijgewerkt naar v", "J'ai été mis à jour vers v", "Ich wurde aktualisiert auf v") + Apps.Own + "!"
                 : installed ? Lines.Greeting() + Settings.T(" Double-click me for the DH apps.", " Dubbelklik op mij voor de DH apps.", " Double-cliquez sur moi pour les apps DH.", " Doppelklicke auf mich für die DH-Apps.")
                 : Lines.Greeting();
@@ -128,7 +125,6 @@ namespace DHIcarus
                 scan = 0;
                 ledges = Settings.Roam ? Surfaces.Scan() : new List<Ledge>();
             }
-            if (dock != null) dock.Step(dt, check, fullscreen);
             foreach (var pet in pets.ToArray()) pet.Step(dt, check, fullscreen, ledges);
             panel.Step(dt);
             if (check) panel.KeepOnTop();
@@ -583,7 +579,6 @@ namespace DHIcarus
             menu.AddSeparator();
             menu.AddSwitch(Settings.T("Talk", "Praten", "Parler", "Sprechen"), "chat", Settings.Talk, () => { Settings.Talk = !Settings.Talk; Settings.Save(); });
             menu.AddSwitch(Settings.T("Climb on windows", "Op vensters klimmen", "Grimper sur les fenêtres", "Auf Fenster klettern"), "climb", Settings.Roam, () => { Settings.Roam = !Settings.Roam; Settings.Save(); });
-            menu.AddSwitch(Settings.T("Dock instead of the taskbar", "Dock in plaats van taakbalk", "Dock au lieu de la barre", "Dock statt Taskleiste"), "dock", Settings.Dock, () => SetDock(!Settings.Dock));
             bool autostart = Settings.Autostart;
             menu.AddSwitch(Settings.T("Start with Windows", "Starten met Windows", "Démarrer avec Windows", "Mit Windows starten"), "power", autostart, () => Settings.SetAutostart(!autostart));
             menu.AddSeparator();
@@ -647,46 +642,11 @@ namespace DHIcarus
             foreach (var pet in pets) pet.ApplySize(Sizes[index]);
         }
 
-        void EnableDock()
-        {
-            if (dock != null) return;
-            Taskbar.Hide();
-            Taskbar.Guard();
-            dock = new Dock();
-            dock.TurnOff += () => invoker.BeginInvoke(new Action(() => SetDock(false)));
-            dock.IcarusClicked += () => OpenApps(pets.Count > 0 ? pets[0] : null);
-            dock.Show();
-        }
-
-        void DisableDock()
-        {
-            if (dock == null) return;
-            dock.Close();
-            dock.Dispose();
-            dock = null;
-            Taskbar.Restore();
-        }
-
-        void SetDock(bool on)
-        {
-            Settings.Dock = on;
-            Settings.Save();
-            if (on) EnableDock();
-            else DisableDock();
-        }
-
-        void OnSessionEnding(object sender, Microsoft.Win32.SessionEndingEventArgs e)
-        {
-            if (dock != null) Taskbar.Restore();
-        }
-
         void Quit()
         {
             if (quitting) return;
             quitting = true;
             timer.Stop();
-            DisableDock();
-            Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
             tray.Visible = false;
             tray.Dispose();
             panel.Close();

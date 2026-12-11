@@ -225,11 +225,6 @@ namespace DHIcarus
                         g.DrawLine(p, 3, 12.5f, 21, 12.5f);
                         g.DrawLines(p, new[] { new PointF(9, 6.5f), new PointF(12, 3.5f), new PointF(15, 6.5f) });
                         break;
-                    case "dock":
-                        Theme.StrokeRounded(g, color, new RectangleF(3, 13, 18, 7.5f), 2.5f, 1.7f);
-                        Theme.StrokeRounded(g, color, new RectangleF(5.5f, 4.5f, 5.5f, 5.5f), 1.5f, 1.7f);
-                        Theme.StrokeRounded(g, color, new RectangleF(13, 4.5f, 5.5f, 5.5f), 1.5f, 1.7f);
-                        break;
                     case "power":
                         g.DrawArc(p, 5, 5.5f, 14, 14, -60, 300);
                         g.DrawLine(p, 12, 3.5f, 12, 11);

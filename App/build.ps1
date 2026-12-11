@@ -58,7 +58,7 @@ $writer.Dispose()
 $resources = foreach ($folder in 'apps', 'cursors') {
     Get-ChildItem (Join-Path $PSScriptRoot "build\$folder") -Filter '*.png' | ForEach-Object { "/resource:$($_.FullName),$folder.$($_.Name)" }
 }
-& $csc /nologo /target:winexe /optimize+ /codepage:65001 "/win32icon:$icon" "/out:$exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r:System.Web.Extensions.dll /r:System.Management.dll $resources $sources
+& $csc /nologo /target:winexe /optimize+ /codepage:65001 "/win32icon:$icon" "/out:$exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r:System.Web.Extensions.dll $resources $sources
 if ($LASTEXITCODE -ne 0) { throw 'Compile failed' }
 Copy-Item $exe (Join-Path $release "DHIcarus-Setup-v$version.exe") -Force
 Write-Host "Built DHIcarus v$version"
