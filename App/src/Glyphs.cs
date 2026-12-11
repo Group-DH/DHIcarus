@@ -84,12 +84,19 @@ namespace DHIcarus
                         }
                         break;
                     case "gear":
-                        g.DrawEllipse(p, 9, 9, 6, 6);
-                        g.DrawEllipse(p, 5, 5, 14, 14);
-                        for (int i = 0; i < 8; i++)
+                        using (var thin = new Pen(color, 1.7f) { LineJoin = LineJoin.Round })
                         {
-                            double a = Math.PI / 4 * i + Math.PI / 8;
-                            g.DrawLine(p, (float)(12 + Math.Cos(a) * 7), (float)(12 + Math.Sin(a) * 7), (float)(12 + Math.Cos(a) * 9.6), (float)(12 + Math.Sin(a) * 9.6));
+                            var teeth = new PointF[32];
+                            for (int i = 0; i < 8; i++)
+                            {
+                                double a = Math.PI / 4 * i;
+                                double[] offsets = { -0.36, -0.17, 0.17, 0.36 };
+                                double[] radii = { 7.2, 9.8, 9.8, 7.2 };
+                                for (int j = 0; j < 4; j++)
+                                    teeth[i * 4 + j] = new PointF((float)(12 + Math.Cos(a + offsets[j]) * radii[j]), (float)(12 + Math.Sin(a + offsets[j]) * radii[j]));
+                            }
+                            g.DrawPolygon(thin, teeth);
+                            g.DrawEllipse(thin, 8.8f, 8.8f, 6.4f, 6.4f);
                         }
                         break;
                     case "plug":

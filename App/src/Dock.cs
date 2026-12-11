@@ -13,6 +13,7 @@ using System.Drawing.Text;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -37,7 +38,7 @@ namespace DHIcarus
         uint shellMessage, taskbarCreated;
         double sinceReload, sinceMail = 9, sinceStatus = 9, sinceWifi = 99;
         int unread, notices, volume = -1, signal = -1;
-        string ssid;
+        string ssid, shellOpen;
         NetKind net = NetKind.Wired;
         PowerStatus power;
 
@@ -471,9 +472,55 @@ namespace DHIcarus
             dirty = true;
         }
 
+        static readonly HashSet<string> ShellHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "explorer", "ShellExperienceHost", "ShellHost", "StartMenuExperienceHost", "SearchHost", "SearchApp" };
+        static readonly HashSet<string> Folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CabinetWClass", "ExploreWClass", "Progman", "WorkerW" };
+
+        string ShellFlyout()
+        {
+            IntPtr foreground = Native.GetForegroundWindow();
+            if (foreground == IntPtr.Zero || foreground == Handle) return null;
+            uint pid;
+            Native.GetWindowThreadProcessId(foreground, out pid);
+            string name;
+            try
+            {
+                using (var process = Process.GetProcessById((int)pid)) name = process.ProcessName;
+            }
+            catch
+            {
+                return null;
+            }
+            if (!ShellHosts.Contains(name)) return null;
+            if (string.Equals(name, "explorer", StringComparison.OrdinalIgnoreCase))
+            {
+                var kind = new StringBuilder(256);
+                Native.GetClassName(foreground, kind, kind.Capacity);
+                if (Folders.Contains(kind.ToString())) return null;
+            }
+            return name;
+        }
+
+        void DismissShell()
+        {
+            Native.SetForegroundWindow(Handle);
+            if (Native.GetForegroundWindow() == Handle) return;
+            Native.keybd_event(0x12, 0, 0, UIntPtr.Zero);
+            Native.keybd_event(0x12, 0, 2, UIntPtr.Zero);
+            Native.SetForegroundWindow(Handle);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            shellOpen = ShellFlyout();
+            if (shellOpen != null) DismissShell();
+        }
+
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            string shell = shellOpen;
+            shellOpen = null;
             var hit = Hit(e.Location);
             string where = hit == null ? ZoneAt(e.Location) : null;
             if (e.Button == MouseButtons.Left)
@@ -483,7 +530,8 @@ namespace DHIcarus
                 else
                 {
                     Flyout.CloseAll();
-                    if (hit != null) Open(hit);
+                    bool startWasOpen = shell != null && (shell.StartsWith("StartMenu", StringComparison.OrdinalIgnoreCase) || shell.StartsWith("Search", StringComparison.OrdinalIgnoreCase));
+                    if (hit != null && !(hit.Kind == DockKind.Start && startWasOpen)) Open(hit);
                 }
             }
             else if (e.Button == MouseButtons.Middle && hit != null && hit.Kind == DockKind.App && !hit.IsIcarus) DockItems.Start(hit);

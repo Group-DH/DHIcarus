@@ -73,20 +73,15 @@ namespace DHIcarus
             return ClientSize.Height;
         }
 
-        static string On(bool on)
-        {
-            return on ? Settings.T("On", "Aan", "Activé", "Ein") : Settings.T("Off", "Uit", "Désactivé", "Aus");
-        }
-
         protected override void Draw(Graphics g)
         {
             int x = S(Pad), y = S(Pad), inner = ClientSize.Width - S(Pad) * 2;
             int tile = (inner - S(Gap) * 2) / 3;
-            string wifiSub = !radiosKnown ? "…" : wifi == null ? Settings.T("Unavailable", "Niet beschikbaar", "Indisponible", "Nicht verfügbar") : wifi == false ? On(false) : ssid ?? (net == NetKind.Wired ? "Ethernet" : Settings.T("Not connected", "Niet verbonden", "Non connecté", "Nicht verbunden"));
+            string wifiSub = !radiosKnown ? "" : wifi == null ? Settings.T("Unavailable", "Niet beschikbaar", "Indisponible", "Nicht verfügbar") : wifi == false ? "" : ssid ?? (net == NetKind.Wired ? "Ethernet" : Settings.T("Not connected", "Niet verbonden", "Non connecté", "Nicht verbunden"));
             Tile(g, new Rectangle(x, y, tile, S(TileH)), "wifi", wifi == null ? "offline" : "wifi", Glyphs.WifiLevel(signal), "Wi-Fi", wifiSub, wifi == true, wifi != null && !radioBusy, ToggleWifi, () => Hardware.Open("ms-availablenetworks:"));
-            string btSub = !radiosKnown ? "…" : bluetooth == null ? Settings.T("Unavailable", "Niet beschikbaar", "Indisponible", "Nicht verfügbar") : On(bluetooth == true);
+            string btSub = radiosKnown && bluetooth == null ? Settings.T("Unavailable", "Niet beschikbaar", "Indisponible", "Nicht verfügbar") : "";
             Tile(g, new Rectangle(x + tile + S(Gap), y, tile, S(TileH)), "bt", "bluetooth", 3, "Bluetooth", btSub, bluetooth == true, bluetooth != null && !radioBusy, ToggleBluetooth, () => Hardware.Open("ms-settings:bluetooth"));
-            string nightSub = night == null ? Settings.T("Settings", "Instellingen", "Paramètres", "Einstellungen") : On(night == true);
+            string nightSub = "";
             Tile(g, new Rectangle(x + (tile + S(Gap)) * 2, y, inner - (tile + S(Gap)) * 2, S(TileH)), "night", "night", 3, Settings.T("Night light", "Nachtlampje", "Éclairage nocturne", "Nachtmodus"), nightSub, night == true, true, ToggleNight, () => Hardware.Open("ms-settings:nightlight"));
             y += S(TileH + 6 + LabelH + 14);
 
@@ -143,7 +138,7 @@ namespace DHIcarus
             using (var p = new Pen(on ? Color.FromArgb(70, 255, 255, 255) : Theme.LineSoft, 1)) g.DrawLine(p, side.X, side.Y + S(12), side.X, side.Bottom - S(12));
             int chevron = S(14);
             Glyphs.Draw(g, "chevron", new RectangleF(side.X + (side.Width - chevron) / 2f, side.Y + (side.Height - chevron) / 2f, chevron, chevron), on ? Color.White : Theme.Muted);
-            Write(g, name, BoldFont, Theme.Text, new Rectangle(r.X, r.Bottom + S(6), r.Width, S(18)), TextFormatFlags.HorizontalCenter);
+            Write(g, name, BoldFont, Theme.Text, new Rectangle(r.X, r.Bottom + S(sub.Length > 0 ? 6 : 12), r.Width, S(18)), TextFormatFlags.HorizontalCenter);
             Write(g, sub, TinyFont, Theme.Muted, new Rectangle(r.X, r.Bottom + S(24), r.Width, S(16)), TextFormatFlags.HorizontalCenter);
             AddZone(main, id, enabled ? toggle : more);
             AddZone(side, id + "-more", () => { Close(); more(); });

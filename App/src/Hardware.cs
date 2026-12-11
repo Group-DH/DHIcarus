@@ -363,7 +363,9 @@ namespace DHIcarus
 
         public static bool HasBattery(PowerStatus power)
         {
-            return power != null && (power.BatteryChargeStatus & (BatteryChargeStatus.NoSystemBattery | BatteryChargeStatus.Unknown)) == 0;
+            if (power == null) return false;
+            var status = power.BatteryChargeStatus;
+            return status != BatteryChargeStatus.Unknown && (status & BatteryChargeStatus.NoSystemBattery) == 0 && power.BatteryLifePercent >= 0 && power.BatteryLifePercent <= 1;
         }
 
         public static void Open(string target)
