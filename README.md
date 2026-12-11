@@ -6,21 +6,20 @@
 
 1. [📘Table of Contents](#📘table-of-contents)
 2. [🖖Introduction](#🖖introduction)
-3. [🔗Links](#🔗links)
+3. [💾Install](#💾install)
+4. [🔗Links](#🔗links)
 
 ---
 
 ## 🖖Introduction
 
-DHIcarus puts Icarus, the Group DH assistant, on your Windows desktop. He walks along the taskbar, climbs up the sides of your windows and walks on top of them (and rides along when you drag a window), jumps from window to window, follows your mouse with his eyes, thinks, falls asleep and can be picked up, thrown and poked. Now and then he opens his laptop and types a little piece of code, or says something in a speech bubble. With more than one Icarus, they sometimes walk up to each other and chat in code.
+DHIcarus is Icarus, the Group DH assistant on your desktop, by Group DH.
 
-Double-click Icarus and the logos of the Group DH apps appear right above him: click DHFile, DHMail, DHTerminal, DHKeyboard or DHIcarus to open it, or to install it when you do not have it yet. Icarus looks for new releases on GitHub by himself; an app with an update pulses with a small arrow, and one click updates it. When he finds an update while walking around, he shows the logos on his own. While the logos are open or an app is being installed, he stands still and waits, without talking or doing anything else, and several updates are done one after the other. Right-click him or the tray icon for the menu: more Icarus, size, theme (light, dark or system), language (English, Dutch, French or German), sleep, talking, climbing on windows and starting with Windows. Like the other DH apps, he speaks English and uses the light theme out of the box. The theme and the language are shared with DHFile, DHMail, DHTerminal and DHKeyboard: switch between light and dark or pick another language in one of them and all of them change. When the glass keyboard of DHKeyboard is open, Icarus walks on top of it. He hides by himself when a full-screen app is open.
+## 💾Install
 
-Icarus also keeps an eye on the other DH apps. When new mail arrives in DHMail he holds up an envelope with the number of unread mails, a few minutes before an appointment he holds up a sign with the time, and when a long command in DHTerminal finishes he gives a thumbs up (or down when it failed). Drop a folder on him to open it in DHFile (hold Shift for DHTerminal). He notices when you copy something, when the battery gets low, when the PC gets hot, when the internet goes away and when you come back after a break. Several Icarus chat, play tag, ride on each other and give each other a high five. On your birthday, which you can pick in the setup, he throws a little party. The small hexagon next to the moon in the title bar of DHFile, DHMail and DHTerminal calls Icarus: he drops down right below it, and if he is not installed yet, the app installs him for you.
-
-**Install:** download `DHIcarus-Setup-vX.Y.Z.exe` from the latest release and double-click it. Fill in your name, and Icarus starts with Windows unless you switch that off. DHIcarus installs for your user only, without admin rights, and can be removed in Windows Settings > Apps.
-
-I kindly request your thorough examination and absorption of the comprehensive documentation incorporated within the confines of this repository. Your diligent review of the diverse materials provided herein will undoubtedly enhance your understanding of the intricacies and nuances associated with the contents therein.
+1. Go to the [latest release](https://github.com/Group-DH/DHIcarus/releases/latest).
+2. Download `DHIcarus-Setup-vX.Y.Z.exe` and run it.
+3. Done.
 
 Please also see following documents:
 - [LICENSE](LICENSE.md)
