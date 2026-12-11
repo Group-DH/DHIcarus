@@ -60,7 +60,9 @@ namespace DHIcarus
             for (int i = 0; i < windows.Count; i++)
             {
                 var r = windows[i].Value;
-                var area = Screen.FromRectangle(r).WorkingArea;
+                var screen = Screen.FromRectangle(r);
+                if (OnKeyboard(screen)) continue;
+                var area = screen.WorkingArea;
                 int y = r.Top;
                 if (y - room < area.Top || y > area.Bottom - 30) continue;
                 var parts = new List<int[]> { new[] { Math.Max(r.Left, area.Left), Math.Min(r.Right, area.Right) } };
@@ -103,6 +105,40 @@ namespace DHIcarus
             if (Skip.Contains(name.ToString())) return false;
             if (!TryBounds(hwnd, out r)) return false;
             return r.Width >= 120 && r.Height >= 60;
+        }
+
+        static Rectangle keyboard;
+        static int keyboardFloor, keyboardSeen;
+
+        public static Rectangle Area(Screen screen)
+        {
+            var area = screen.WorkingArea;
+            if (!OnKeyboard(screen) || keyboardFloor <= area.Top) return area;
+            return Rectangle.FromLTRB(area.Left, area.Top, area.Right, Math.Min(area.Bottom, keyboardFloor));
+        }
+
+        static bool OnKeyboard(Screen screen)
+        {
+            FindKeyboard();
+            return keyboardFloor > 0 && Screen.FromRectangle(keyboard).DeviceName == screen.DeviceName;
+        }
+
+        static void FindKeyboard()
+        {
+            int now = Environment.TickCount;
+            if (keyboardSeen != 0 && unchecked(now - keyboardSeen) < 300) return;
+            keyboardSeen = now == 0 ? 1 : now;
+            keyboardFloor = 0;
+            IntPtr h = IntPtr.Zero;
+            while ((h = Native.FindWindowEx(IntPtr.Zero, h, null, "DHKeyboard")) != IntPtr.Zero)
+            {
+                int share = (int)Native.GetProp(h, "DHKeyboard.Floor");
+                Rectangle r;
+                if (share <= 0 || !TryBounds(h, out r)) continue;
+                keyboard = r;
+                keyboardFloor = r.Top + (int)((long)r.Height * (share - 1) / 10000);
+                return;
+            }
         }
 
         public static bool TryBounds(IntPtr hwnd, out Rectangle r)

@@ -68,6 +68,7 @@ namespace DHIcarus
             new DhApp("DHFile", "Modern tabbed file explorer", "Moderne verkenner met tabbladen", "Explorateur moderne à onglets", "Moderner Dateimanager mit Tabs", false),
             new DhApp("DHMail", "Mail, calendar and contacts", "Mail, agenda en contacten", "Mail, agenda et contacts", "Mail, Kalender und Kontakte", false),
             new DhApp("DHTerminal", "Terminal with every shell and WSL distro", "Terminal met elke shell en WSL-distro", "Terminal avec chaque shell et distro WSL", "Terminal mit jeder Shell und WSL-Distro", false),
+            new DhApp("DHKeyboard", "Glass keyboard for your touchscreen", "Glazen toetsenbord voor je touchscreen", "Clavier en verre pour votre écran tactile", "Glastastatur für deinen Touchscreen", false),
             new DhApp("DHIcarus", "Icarus, your assistant on the desktop", "Icarus, je assistent op het bureaublad", "Icarus, votre assistant sur le bureau", "Icarus, dein Assistent auf dem Desktop", true),
         };
 

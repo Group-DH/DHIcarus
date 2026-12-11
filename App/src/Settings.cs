@@ -29,6 +29,7 @@ namespace DHIcarus
 
         public static readonly string SharedFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Group DH");
         public const string SharedThemeFile = "theme.json";
+        public const string SharedLanguageFile = "language.json";
 
         public static readonly string[] Languages = { "en", "nl", "fr", "de" };
 
@@ -58,6 +59,8 @@ namespace DHIcarus
             }
             string shared = ReadSharedTheme();
             if (shared != null) Theme = shared;
+            string language = ReadSharedLanguage();
+            if (language != null) Language = language;
         }
 
         static void LoadFrom(RegistryKey key)
@@ -101,9 +104,29 @@ namespace DHIcarus
 
         public static string ReadSharedTheme()
         {
+            return ReadShared(SharedThemeFile, "theme", "light|dark|system");
+        }
+
+        public static void WriteSharedTheme()
+        {
+            if (ReadSharedTheme() != Theme) WriteShared(SharedThemeFile, "theme", Theme);
+        }
+
+        public static string ReadSharedLanguage()
+        {
+            return ReadShared(SharedLanguageFile, "language", "en|nl|fr|de");
+        }
+
+        public static void WriteSharedLanguage()
+        {
+            if (ReadSharedLanguage() != Language) WriteShared(SharedLanguageFile, "language", Language);
+        }
+
+        static string ReadShared(string name, string field, string values)
+        {
             try
             {
-                var match = Regex.Match(File.ReadAllText(Path.Combine(SharedFolder, SharedThemeFile)), "\"theme\"\\s*:\\s*\"(light|dark|system)\"");
+                var match = Regex.Match(File.ReadAllText(Path.Combine(SharedFolder, name)), "\"" + field + "\"\\s*:\\s*\"(" + values + ")\"");
                 return match.Success ? match.Groups[1].Value : null;
             }
             catch
@@ -112,14 +135,13 @@ namespace DHIcarus
             }
         }
 
-        public static void WriteSharedTheme()
+        static void WriteShared(string name, string field, string value)
         {
             try
             {
-                if (ReadSharedTheme() == Theme) return;
                 Directory.CreateDirectory(SharedFolder);
-                string file = Path.Combine(SharedFolder, SharedThemeFile), temp = file + ".tmp";
-                File.WriteAllText(temp, "{\"theme\":\"" + Theme + "\"}");
+                string file = Path.Combine(SharedFolder, name), temp = file + ".tmp";
+                File.WriteAllText(temp, "{\"" + field + "\":\"" + value + "\"}");
                 if (File.Exists(file)) File.Replace(temp, file, null);
                 else File.Move(temp, file);
             }

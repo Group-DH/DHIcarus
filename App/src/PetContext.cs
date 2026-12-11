@@ -272,6 +272,7 @@ namespace DHIcarus
         {
             if (quitting) return;
             if (string.Equals(name, Settings.SharedThemeFile, StringComparison.OrdinalIgnoreCase)) SharedThemeChanged();
+            else if (string.Equals(name, Settings.SharedLanguageFile, StringComparison.OrdinalIgnoreCase)) SharedLanguageChanged();
             else if (string.Equals(name, GroupStatus.MailFile, StringComparison.OrdinalIgnoreCase)) MailChanged();
             else if (string.Equals(name, GroupStatus.TerminalFile, StringComparison.OrdinalIgnoreCase)) TerminalChanged();
         }
@@ -588,6 +589,7 @@ namespace DHIcarus
         void WatchTheme()
         {
             if (Settings.ReadSharedTheme() == null) Settings.WriteSharedTheme();
+            if (Settings.ReadSharedLanguage() == null) Settings.WriteSharedLanguage();
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreference;
             try
             {
@@ -629,10 +631,19 @@ namespace DHIcarus
             Theme.Apply();
         }
 
+        void SharedLanguageChanged()
+        {
+            string shared = Settings.ReadSharedLanguage();
+            if (quitting || shared == null || shared == Settings.Language) return;
+            Settings.Language = shared;
+            Settings.Save();
+        }
+
         void SetLanguage(string language)
         {
             Settings.Language = language;
             Settings.Save();
+            Settings.WriteSharedLanguage();
         }
 
         void SetSize(int index)

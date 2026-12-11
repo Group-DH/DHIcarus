@@ -688,7 +688,7 @@ namespace DHIcarus
             }
             bool recent = t - cursorMoved < 3;
             var screen = Screen.FromPoint(new Point((int)Cx, (int)(y + h / 2.0)));
-            var area = screen.WorkingArea;
+            var area = Surfaces.Area(screen);
             double left = area.Left - (OX + 13) * scale;
             double right = area.Right - (OX + 107) * scale;
             double mx = cursor.X - (x + (OX + 60) * scale);
