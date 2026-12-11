@@ -6,13 +6,14 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
 using System.Linq;
-using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace DHIcarus
@@ -20,22 +21,25 @@ namespace DHIcarus
     sealed class Dock : LayeredForm
     {
         public const int Reserve = 44;
-        const float Tile = 32, Near = 40, Big = 48, Bar = 40, Gutter = 4, Room = 64;
+        const float Tile = 32, Near = 40, Big = 48, Room = 64;
         const int Callback = 0x8000 + 0x448;
 
         readonly List<string> pins;
         readonly DockItem start = new DockItem { Kind = DockKind.Start, Key = "start" };
         readonly DockItem trash = new DockItem { Kind = DockKind.Trash, Key = "trash" };
         readonly DhMenu menu = new DhMenu();
-        readonly Font tipFont = Theme.UiFont(12.5f), timeFont = Theme.SemiboldFont(12.5f), dateFont = Theme.UiFont(11f), letterFont = Theme.SemiboldFont(15f);
+        readonly Font tipFont = Theme.UiFont(12.5f), timeFont = Theme.SemiboldFont(12.5f), dateFont = Theme.UiFont(11f), letterFont = Theme.SemiboldFont(15f), badgeFont = Theme.SemiboldFont(10.5f);
         List<DockItem> items = new List<DockItem>();
         DockItem hovered;
+        string zone;
         Rectangle area;
         RectangleF bar, tray, clock;
-        bool dirty = true, stale, registered, appbarFullscreen, online = true;
+        bool dirty = true, stale, registered, appbarFullscreen, muted, probing;
         uint shellMessage, taskbarCreated;
-        double sinceReload, sinceMail, sinceStatus = 9;
-        int unread;
+        double sinceReload, sinceMail = 9, sinceStatus = 9, sinceWifi = 99;
+        int unread, notices, volume = -1, signal = -1;
+        string ssid;
+        NetKind net = NetKind.Wired;
         PowerStatus power;
 
         public event Action TurnOff, IcarusClicked;
@@ -47,6 +51,12 @@ namespace DHIcarus
             Place();
             menu.Opening += (s, e) => { LayeredForm.Paused = true; };
             menu.Closed += (s, e) => { LayeredForm.Paused = false; dirty = true; };
+            Flyout.StateChanged += FlyoutChanged;
+        }
+
+        void FlyoutChanged()
+        {
+            dirty = true;
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -60,6 +70,8 @@ namespace DHIcarus
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            Flyout.StateChanged -= FlyoutChanged;
+            Flyout.CloseAll();
             Native.DeregisterShellHookWindow(Handle);
             if (registered)
             {
@@ -171,20 +183,7 @@ namespace DHIcarus
                     if (show) { Show(); dirty = true; }
                     else Hide();
                 }
-                sinceMail += 1;
-                if (sinceMail >= 5)
-                {
-                    sinceMail = 0;
-                    var mail = GroupStatus.Mail();
-                    unread = mail != null && mail.Fresh ? mail.Unread : 0;
-                }
-                sinceStatus += 1;
-                if (sinceStatus >= 5)
-                {
-                    sinceStatus = 0;
-                    try { online = NetworkInterface.GetIsNetworkAvailable(); } catch { online = true; }
-                    power = SystemInformation.PowerStatus;
-                }
+                Poll();
                 if (sinceReload >= 2) stale = true;
                 KeepOnTop();
                 dirty = true;
@@ -210,6 +209,51 @@ namespace DHIcarus
             }
         }
 
+        void Poll()
+        {
+            volume = Hardware.Volume(out muted);
+            sinceMail += 1;
+            if (sinceMail >= 5)
+            {
+                sinceMail = 0;
+                var mail = GroupStatus.Mail();
+                unread = mail != null && mail.Fresh ? mail.Unread : 0;
+                notices = Notices.Collect(mail, OpenDh, OpenApps).Count;
+            }
+            sinceStatus += 1;
+            if (sinceStatus >= 5)
+            {
+                sinceStatus = 0;
+                var kind = Hardware.Network();
+                if (kind != net) sinceWifi = 99;
+                net = kind;
+                power = Hardware.Power;
+            }
+            sinceWifi += 1;
+            if (net == NetKind.Wifi && sinceWifi >= 30 && !probing)
+            {
+                probing = true;
+                sinceWifi = 0;
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    string name;
+                    int strength;
+                    Hardware.Wifi(out name, out strength);
+                    try
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            ssid = name;
+                            signal = strength;
+                            probing = false;
+                            dirty = true;
+                        }));
+                    }
+                    catch { probing = false; }
+                });
+            }
+        }
+
         static CultureInfo Culture
         {
             get
@@ -224,9 +268,19 @@ namespace DHIcarus
             }
         }
 
-        bool HasBattery
+        Color BarColor
         {
-            get { return power != null && (power.BatteryChargeStatus & (BatteryChargeStatus.NoSystemBattery | BatteryChargeStatus.Unknown)) == 0; }
+            get { return Theme.Dark ? Color.FromArgb(22, 26, 34) : Color.FromArgb(243, 245, 248); }
+        }
+
+        Color Edge
+        {
+            get { return Theme.Dark ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(28, 15, 23, 42); }
+        }
+
+        Color Press
+        {
+            get { return Theme.Dark ? Color.FromArgb(26, 255, 255, 255) : Color.FromArgb(16, 15, 23, 42); }
         }
 
         void Render()
@@ -241,30 +295,15 @@ namespace DHIcarus
             trash.Name = Settings.T("Recycle Bin", "Prullenbak", "Corbeille", "Papierkorb");
             start.Name = "Start";
 
+            float d = Theme.Dpi, gap = Theme.S(6), line = Theme.S(1);
+            bar = new RectangleF(0, area.Height - Theme.S(Reserve), area.Width, Theme.S(Reserve));
+            using (var b = new SolidBrush(BarColor)) g.FillRectangle(b, bar);
+            using (var p = new Pen(Edge, 1)) g.DrawLine(p, 0, bar.Y + 0.5f, area.Width, bar.Y + 0.5f);
+
             var row = Row();
-            float pad = Theme.S(8), gap = Theme.S(7), line = Theme.S(1), d = Theme.Dpi;
-            var now = DateTime.Now;
-            string time = now.ToString("HH:mm"), date = now.ToString("ddd d MMM", Culture).Replace(".", "");
-            var timeSize = g.MeasureString(time, timeFont, PointF.Empty, StringFormat.GenericTypographic);
-            var dateSize = g.MeasureString(date, dateFont, PointF.Empty, StringFormat.GenericTypographic);
-            float clockWidth = Math.Max(timeSize.Width, dateSize.Width);
-            int icons = HasBattery ? 3 : 2;
-            float iconSize = Theme.S(17), iconGap = Theme.S(10);
-            float trayWidth = icons * iconSize + (icons - 1) * iconGap;
-            float width = pad * 2 + row.Sum(i => i.Size * d) + gap * (row.Count - 1) + (gap * 2 + line) * 2 + trash.Size * d + trayWidth + iconGap + clockWidth + Theme.S(4);
-            bar = new RectangleF((float)Math.Round((area.Width - width) / 2), area.Height - Theme.S(Gutter) - Theme.S(Bar), (float)Math.Round(width), Theme.S(Bar));
-
-            for (int i = 6; i >= 1; i--)
-            {
-                var shadow = RectangleF.Inflate(bar, i * d, i * d);
-                shadow.Offset(0, 2 * d);
-                Theme.FillRounded(g, Color.FromArgb(Theme.Dark ? 16 : 7, 0, 0, 0), shadow, Theme.S(13) + i * d);
-            }
-            Theme.FillRounded(g, Theme.Dark ? Color.FromArgb(244, 22, 26, 34) : Color.FromArgb(246, 255, 255, 255), bar, Theme.S(13));
-            Theme.StrokeRounded(g, Color.FromArgb(Theme.Dark ? 40 : 30, Theme.Dark ? 255 : 15, Theme.Dark ? 255 : 23, Theme.Dark ? 255 : 42), RectangleF.Inflate(bar, -0.5f, -0.5f), Theme.S(13), 1);
-
+            float width = row.Sum(i => i.Size * d) + gap * row.Count + gap + line + trash.Size * d;
+            float x = (float)Math.Round((area.Width - width) / 2), bottom = bar.Bottom - Theme.S(7);
             IntPtr foreground = Native.GetForegroundWindow();
-            float x = bar.X + pad, bottom = bar.Bottom - Theme.S(8);
             foreach (var item in row)
             {
                 DrawItem(g, item, x, bottom, gap, foreground);
@@ -273,36 +312,73 @@ namespace DHIcarus
             Separator(g, x);
             x += line + gap;
             DrawItem(g, trash, x, bottom, gap, foreground);
-            x += trash.Size * d + gap;
-            Separator(g, x);
-            x += line + gap;
 
-            float iy = bar.Y + (bar.Height - iconSize) / 2;
-            tray = new RectangleF(x - Theme.S(4), bar.Y + Theme.S(4), trayWidth + Theme.S(8), bar.Height - Theme.S(8));
-            var muted = Theme.Muted;
-            Glyph(g, online ? "wifi" : "offline", new RectangleF(x, iy, iconSize, iconSize), muted);
-            x += iconSize + iconGap;
-            Glyph(g, "volume", new RectangleF(x, iy, iconSize, iconSize), muted);
-            x += iconSize + iconGap;
-            if (HasBattery)
-            {
-                Battery(g, new RectangleF(x, iy, iconSize, iconSize), muted, power.BatteryLifePercent);
-                x += iconSize + iconGap;
-            }
-            float cx = x + clockWidth;
-            clock = new RectangleF(x - Theme.S(4), bar.Y + Theme.S(4), clockWidth + Theme.S(8), bar.Height - Theme.S(8));
-            float textTop = bar.Y + (bar.Height - timeSize.Height - dateSize.Height) / 2;
-            using (var b = new SolidBrush(Theme.Text)) g.DrawString(time, timeFont, b, cx - timeSize.Width, textTop, StringFormat.GenericTypographic);
-            using (var b = new SolidBrush(muted)) g.DrawString(date, dateFont, b, cx - dateSize.Width, textTop + timeSize.Height, StringFormat.GenericTypographic);
-
-            if (hovered != null) Tip(g, hovered);
+            DrawStatus(g);
+            if (hovered != null) Tip(g, hovered.Name, hovered.Box);
+            else if (zone == "tray" && !Flyout.IsOpen("quick")) Tip(g, TrayText(), tray);
+            else if (zone == "clock" && !Flyout.IsOpen("clock")) Tip(g, Capital(DateTime.Now.ToString(Settings.Language == "de" ? "dddd, d. MMMM yyyy" : "dddd d MMMM yyyy", Culture)), clock);
             Blit(area.X, area.Y);
+        }
+
+        static string Capital(string s)
+        {
+            return s.Length == 0 ? s : char.ToUpper(s[0]) + s.Substring(1);
+        }
+
+        string TrayText()
+        {
+            string network = net == NetKind.Offline ? Settings.T("No internet", "Geen internet", "Pas d'internet", "Kein Internet") : net == NetKind.Wired ? "Ethernet" : "Wi-Fi" + (string.IsNullOrEmpty(ssid) ? "" : ": " + ssid);
+            string sound = volume < 0 ? "" : muted ? Settings.T("Muted", "Gedempt", "Muet", "Stumm") : Settings.T("Volume ", "Volume ", "Volume ", "Lautstärke ") + volume + "%";
+            string text = network + (sound.Length > 0 ? " · " + sound : "");
+            if (Hardware.HasBattery(power)) text += " · " + (int)Math.Round(power.BatteryLifePercent * 100) + "%";
+            return text;
+        }
+
+        void DrawStatus(Graphics g)
+        {
+            var now = DateTime.Now;
+            string time = now.ToString("HH:mm"), date = now.ToString("ddd d MMM", Culture).Replace(".", "");
+            var timeSize = g.MeasureString(time, timeFont, PointF.Empty, StringFormat.GenericTypographic);
+            var dateSize = g.MeasureString(date, dateFont, PointF.Empty, StringFormat.GenericTypographic);
+            float clockWidth = Math.Max(timeSize.Width, dateSize.Width);
+            float badge = notices > 0 ? Theme.S(18) : 0;
+            float inset = Theme.S(4), side = Theme.S(10);
+            float clockBox = clockWidth + side * 2 + (badge > 0 ? badge + Theme.S(8) : 0);
+            clock = new RectangleF(area.Width - Theme.S(6) - clockBox, bar.Y + inset, clockBox, bar.Height - inset * 2);
+            if (zone == "clock" || Flyout.IsOpen("clock")) Theme.FillRounded(g, Press, clock, Theme.S(6));
+            float textRight = clock.X + side + clockWidth;
+            float textTop = bar.Y + (bar.Height - timeSize.Height - dateSize.Height) / 2;
+            using (var b = new SolidBrush(Theme.Text)) g.DrawString(time, timeFont, b, textRight - timeSize.Width, textTop, StringFormat.GenericTypographic);
+            using (var b = new SolidBrush(Theme.Muted)) g.DrawString(date, dateFont, b, textRight - dateSize.Width, textTop + timeSize.Height, StringFormat.GenericTypographic);
+            if (badge > 0)
+            {
+                var circle = new RectangleF(clock.Right - side - badge, bar.Y + (bar.Height - badge) / 2, badge, badge);
+                using (var b = new SolidBrush(Theme.Accent)) g.FillEllipse(b, circle);
+                string count = notices > 9 ? "9+" : notices.ToString();
+                var size = g.MeasureString(count, badgeFont, PointF.Empty, StringFormat.GenericTypographic);
+                g.DrawString(count, badgeFont, Brushes.White, circle.X + (badge - size.Width) / 2, circle.Y + (badge - size.Height) / 2, StringFormat.GenericTypographic);
+            }
+
+            bool battery = Hardware.HasBattery(power);
+            int icons = battery ? 3 : 2;
+            float iconSize = Theme.S(17), iconGap = Theme.S(10);
+            float trayWidth = icons * iconSize + (icons - 1) * iconGap + side * 2;
+            tray = new RectangleF(clock.X - Theme.S(2) - trayWidth, clock.Y, trayWidth, clock.Height);
+            if (zone == "tray" || Flyout.IsOpen("quick")) Theme.FillRounded(g, Press, tray, Theme.S(6));
+            float x = tray.X + side, iy = bar.Y + (bar.Height - iconSize) / 2;
+            var color = Theme.Text;
+            string network = net == NetKind.Offline ? "offline" : net == NetKind.Wired ? "wired" : "wifi";
+            Glyphs.Draw(g, network, new RectangleF(x, iy, iconSize, iconSize), color, Glyphs.WifiLevel(signal));
+            x += iconSize + iconGap;
+            Glyphs.Draw(g, "volume", new RectangleF(x, iy, iconSize, iconSize), color, volume < 0 ? 3 : Glyphs.VolumeLevel(volume, muted));
+            x += iconSize + iconGap;
+            if (battery) Glyphs.Draw(g, "battery", new RectangleF(x, iy, iconSize, iconSize), color, (int)Math.Round(power.BatteryLifePercent * 100));
         }
 
         void Separator(Graphics g, float x)
         {
-            using (var p = new Pen(Color.FromArgb(Theme.Dark ? 46 : 36, Theme.Dark ? 255 : 15, Theme.Dark ? 255 : 23, Theme.Dark ? 255 : 42), 1))
-                g.DrawLine(p, x, bar.Y + Theme.S(9), x, bar.Bottom - Theme.S(9));
+            using (var p = new Pen(Edge, 1))
+                g.DrawLine(p, x, bar.Y + Theme.S(11), x, bar.Bottom - Theme.S(11));
         }
 
         void DrawItem(Graphics g, DockItem item, float x, float bottom, float gap, IntPtr foreground)
@@ -314,7 +390,7 @@ namespace DHIcarus
             if (item.Kind == DockKind.Start)
             {
                 Theme.FillRounded(g, Theme.Brand, r, radius);
-                Glyph(g, "start", Inset(r, 0.2f), Color.White);
+                Glyphs.Draw(g, "start", Inset(r, 0.2f), Color.White);
             }
             else if (item.Dh != null && item.Dh.Logo != null)
             {
@@ -324,7 +400,7 @@ namespace DHIcarus
             {
                 Theme.FillRounded(g, Theme.Dark ? Color.FromArgb(31, 36, 48) : Color.White, r, radius);
                 Theme.StrokeRounded(g, Theme.Dark ? Color.FromArgb(52, 58, 72) : Color.FromArgb(222, 227, 234), RectangleF.Inflate(r, -0.5f, -0.5f), radius, 1);
-                if (item.Kind == DockKind.Trash) Glyph(g, "trash", Inset(r, 0.22f), Theme.Brand);
+                if (item.Kind == DockKind.Trash) Glyphs.Draw(g, "trash", Inset(r, 0.22f), Theme.Brand);
                 else if (item.Icon != null) g.DrawImage(item.Icon, Inset(r, 0.15f));
                 else
                 {
@@ -336,20 +412,17 @@ namespace DHIcarus
             if (item.Running)
             {
                 bool active = item.Windows.Contains(foreground);
-                float dot = Theme.S(4), w = active ? Theme.S(11) : dot, y = bottom + Theme.S(2.5);
+                float dot = Theme.S(3.5), w = active ? Theme.S(11) : dot, y = bottom + Theme.S(2);
                 Theme.FillRounded(g, active ? Theme.Brand : Theme.Muted, new RectangleF(x + (s - w) / 2, y, w, dot), dot / 2);
             }
             if (item.Dh != null && item.Dh.Name == "DHMail" && unread > 0)
             {
                 string text = unread > 99 ? "99+" : unread.ToString();
-                using (var font = Theme.SemiboldFont(10f))
-                {
-                    var size = g.MeasureString(text, font, PointF.Empty, StringFormat.GenericTypographic);
-                    float h = Theme.S(16), w = Math.Max(h, size.Width + Theme.S(8));
-                    var badge = new RectangleF(r.Right - w + Theme.S(5), r.Top - Theme.S(5), w, h);
-                    Theme.FillRounded(g, Color.FromArgb(220, 38, 38), badge, h / 2);
-                    g.DrawString(text, font, Brushes.White, badge.X + (w - size.Width) / 2, badge.Y + (h - size.Height) / 2, StringFormat.GenericTypographic);
-                }
+                var size = g.MeasureString(text, badgeFont, PointF.Empty, StringFormat.GenericTypographic);
+                float h = Theme.S(16), w = Math.Max(h, size.Width + Theme.S(8));
+                var badge = new RectangleF(r.Right - w + Theme.S(5), r.Top - Theme.S(5), w, h);
+                Theme.FillRounded(g, Color.FromArgb(220, 38, 38), badge, h / 2);
+                g.DrawString(text, badgeFont, Brushes.White, badge.X + (w - size.Width) / 2, badge.Y + (h - size.Height) / 2, StringFormat.GenericTypographic);
             }
         }
 
@@ -358,79 +431,18 @@ namespace DHIcarus
             return RectangleF.Inflate(r, -r.Width * amount, -r.Height * amount);
         }
 
-        void Tip(Graphics g, DockItem item)
+        void Tip(Graphics g, string text, RectangleF anchor)
         {
-            string text = item.Name;
             if (string.IsNullOrEmpty(text)) return;
-            if (text.Length > 48) text = text.Substring(0, 47) + "…";
+            if (text.Length > 60) text = text.Substring(0, 59) + "…";
             var size = g.MeasureString(text, tipFont, PointF.Empty, StringFormat.GenericTypographic);
             float h = Theme.S(26), w = size.Width + Theme.S(20);
-            float top = item.Box.Top - h - Theme.S(8);
-            float left = Math.Max(Theme.S(4), Math.Min(area.Width - w - Theme.S(4), item.Box.X + item.Box.Width / 2 - w / 2));
+            float top = Math.Min(anchor.Top, bar.Top) - h - Theme.S(8);
+            float left = Math.Max(Theme.S(4), Math.Min(area.Width - w - Theme.S(4), anchor.X + anchor.Width / 2 - w / 2));
             var r = new RectangleF(left, top, w, h);
             Theme.FillRounded(g, Theme.Dark ? Color.FromArgb(229, 231, 235) : Color.FromArgb(15, 23, 42), r, Theme.S(8));
             using (var b = new SolidBrush(Theme.Dark ? Color.FromArgb(15, 23, 42) : Color.White))
                 g.DrawString(text, tipFont, b, r.X + Theme.S(10), r.Y + (h - size.Height) / 2, StringFormat.GenericTypographic);
-        }
-
-        static void Battery(Graphics g, RectangleF box, Color color, float level)
-        {
-            var state = g.Save();
-            g.TranslateTransform(box.X, box.Y);
-            g.ScaleTransform(box.Width / 24f, box.Height / 24f);
-            Theme.StrokeRounded(g, color, new RectangleF(2, 7, 18, 10), 2.5f, 1.8f);
-            Theme.FillRounded(g, color, new RectangleF(4.5f, 9.5f, Math.Max(1.5f, 13 * Math.Max(0, Math.Min(1, level))), 5), 1);
-            using (var p = new Pen(color, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, 22, 10.5f, 22, 13.5f);
-            g.Restore(state);
-        }
-
-        static void Glyph(Graphics g, string name, RectangleF box, Color color)
-        {
-            var state = g.Save();
-            g.TranslateTransform(box.X, box.Y);
-            g.ScaleTransform(box.Width / 24f, box.Height / 24f);
-            using (var p = new Pen(color, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-            using (var b = new SolidBrush(color))
-            {
-                switch (name)
-                {
-                    case "start":
-                        g.DrawPolygon(p, Hexagon(12, 12, 9.4f));
-                        g.FillPolygon(b, Hexagon(12, 12, 4.2f));
-                        break;
-                    case "trash":
-                        g.DrawLine(p, 4, 7, 20, 7);
-                        g.DrawLines(p, new[] { new PointF(9, 7), new PointF(9, 4.5f), new PointF(15, 4.5f), new PointF(15, 7) });
-                        g.DrawLines(p, new[] { new PointF(6, 7), new PointF(7, 20), new PointF(17, 20), new PointF(18, 7) });
-                        g.DrawLine(p, 10, 11, 10, 16.5f);
-                        g.DrawLine(p, 14, 11, 14, 16.5f);
-                        break;
-                    case "wifi":
-                    case "offline":
-                        g.DrawArc(p, 2, 9, 20, 20, 225, 90);
-                        g.DrawArc(p, 5.5f, 12.5f, 13, 13, 225, 90);
-                        g.DrawArc(p, 9, 16, 6, 6, 225, 90);
-                        g.FillEllipse(b, 11, 18, 2, 2);
-                        if (name == "offline") g.DrawLine(p, 4, 4, 20, 20);
-                        break;
-                    case "volume":
-                        g.DrawPolygon(p, new[] { new PointF(4, 9), new PointF(8, 9), new PointF(13, 5), new PointF(13, 19), new PointF(8, 15), new PointF(4, 15) });
-                        g.DrawArc(p, 12, 8.5f, 7, 7, -55, 110);
-                        break;
-                }
-            }
-            g.Restore(state);
-        }
-
-        static PointF[] Hexagon(float cx, float cy, float r)
-        {
-            var points = new PointF[6];
-            for (int i = 0; i < 6; i++)
-            {
-                double a = Math.PI / 3 * i - Math.PI / 2;
-                points[i] = new PointF((float)(cx + Math.Cos(a) * r), (float)(cy + Math.Sin(a) * r));
-            }
-            return points;
         }
 
         DockItem Hit(Point p)
@@ -441,18 +453,35 @@ namespace DHIcarus
             return null;
         }
 
+        string ZoneAt(Point p)
+        {
+            return tray.Contains(p) ? "tray" : clock.Contains(p) ? "clock" : null;
+        }
+
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
             var hit = Hit(e.Location);
             if (hit != hovered) { hovered = hit; dirty = true; }
-            Cursor = hit != null || tray.Contains(e.Location) || clock.Contains(e.Location) ? DhCursors.Pointer : DhCursors.Auto;
+            string now = hit == null ? ZoneAt(e.Location) : null;
+            if (now != zone) { zone = now; dirty = true; }
+            Cursor = hit != null || now != null ? DhCursors.Pointer : DhCursors.Auto;
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
             hovered = null;
+            zone = null;
+            dirty = true;
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (!tray.Contains(e.Location) || volume < 0) return;
+            Hardware.SetVolume(volume + (e.Delta > 0 ? 2 : -2));
+            volume = Hardware.Volume(out muted);
             dirty = true;
         }
 
@@ -460,15 +489,65 @@ namespace DHIcarus
         {
             base.OnMouseUp(e);
             var hit = Hit(e.Location);
+            string where = hit == null ? ZoneAt(e.Location) : null;
             if (e.Button == MouseButtons.Left)
             {
-                if (hit != null) Open(hit);
-                else if (tray.Contains(e.Location)) DockItems.Press(0x5B, 0x41);
-                else if (clock.Contains(e.Location)) DockItems.Press(0x5B, 0x4E);
+                if (where == "tray") OpenQuick();
+                else if (where == "clock") OpenClock();
+                else
+                {
+                    Flyout.CloseAll();
+                    if (hit != null) Open(hit);
+                }
             }
             else if (e.Button == MouseButtons.Middle && hit != null && hit.Kind == DockKind.App && !hit.IsIcarus) DockItems.Start(hit);
-            else if (e.Button == MouseButtons.Right && (hit != null || bar.Contains(e.Location))) ShowMenu(hit);
+            else if (e.Button == MouseButtons.Right && (hit != null || bar.Contains(e.Location)))
+            {
+                Flyout.CloseAll();
+                ShowMenu(hit);
+            }
             stale = true;
+        }
+
+        void OpenQuick()
+        {
+            if (Flyout.Toggle("quick")) return;
+            var panel = new QuickPanel();
+            panel.VolumeChanged += () => { volume = Hardware.Volume(out muted); dirty = true; };
+            panel.Present();
+        }
+
+        void OpenClock()
+        {
+            if (Flyout.Toggle("clock")) return;
+            new ClockPanel(OpenDh, OpenApps).Present();
+        }
+
+        void OpenApps()
+        {
+            if (IcarusClicked != null) IcarusClicked();
+        }
+
+        void OpenDh(string name, string args)
+        {
+            var app = Apps.All.FirstOrDefault(a => a.Name == name);
+            if (app == null) return;
+            if (args == null)
+            {
+                var running = items.FirstOrDefault(i => i.Dh == app && i.Running);
+                if (running != null)
+                {
+                    DockItems.Activate(running);
+                    return;
+                }
+            }
+            Apps.Detect(app);
+            if (!app.IsInstalled)
+            {
+                OpenApps();
+                return;
+            }
+            try { Process.Start(new ProcessStartInfo(app.Exe, args ?? "") { UseShellExecute = true }); } catch { }
         }
 
         void Open(DockItem item)
@@ -478,7 +557,7 @@ namespace DHIcarus
                 case DockKind.Start: DockItems.Press(0x5B); break;
                 case DockKind.Trash: DockItems.OpenTrash(); break;
                 default:
-                    if (item.IsIcarus) { if (IcarusClicked != null) IcarusClicked(); }
+                    if (item.IsIcarus) OpenApps();
                     else DockItems.Activate(item);
                     break;
             }
