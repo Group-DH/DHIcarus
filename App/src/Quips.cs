@@ -58,6 +58,11 @@ namespace DHIcarus
         public static string Busy(Random rnd) { return Pick(rnd, T("Phew, your computer is working hard!", "Pfoe, je computer werkt hard!", "Ouf, votre ordinateur travaille dur !", "Puh, dein Computer arbeitet hart!"), T("It's getting warm in here.", "Het wordt hier warm.", "Il commence à faire chaud ici.", "Hier wird es warm.")); }
         public static string Offline(Random rnd) { return Pick(rnd, T("Hey, where did the internet go?", "Hé, waar is het internet?", "Hé, où est passé Internet ?", "Hey, wo ist das Internet hin?"), T("No internet... who pulled the cable?", "Geen internet... wie trok de kabel uit?", "Pas d'Internet... qui a débranché le câble ?", "Kein Internet... wer hat das Kabel gezogen?")); }
         public static string Online() { return T("The internet is back!", "Het internet is terug!", "Internet est de retour !", "Das Internet ist zurück!"); }
+        public static string CopyStart() { return T("I'll keep an eye on those files.", "Ik hou die bestanden in de gaten.", "Je surveille ces fichiers.", "Ich behalte die Dateien im Auge."); }
+        public static string CopyDone() { return T("Your files have arrived, {name}!", "Je bestanden zijn aangekomen, {name}!", "Vos fichiers sont arrivés, {name} !", "Deine Dateien sind angekommen, {name}!"); }
+        public static string Music(Random rnd) { return Pick(rnd, T("Nice tune, {name}!", "Lekker muziekje, {name}!", "Joli morceau, {name} !", "Schöner Song, {name}!"), T("Turn it up!", "Zet maar wat luider!", "Monte le son !", "Mach lauter!")); }
+        public static string Writing() { return T("Writing a mail? I'll write along.", "Een mail aan het schrijven? Ik schrijf mee.", "Un mail en cours ? J'écris avec vous.", "Schreibst du eine Mail? Ich schreibe mit."); }
+        public static string Parachute(Random rnd) { return Pick(rnd, T("Parachute!", "Parachute!", "Parachute !", "Fallschirm!"), T("I'm floating!", "Ik zweef!", "Je plane !", "Ich schwebe!")); }
 
         public static string Welcome(Random rnd)
         {

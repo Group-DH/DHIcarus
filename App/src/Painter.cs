@@ -13,7 +13,7 @@ namespace DHIcarus
 {
     enum Expr { Normal, Happy, Dizzy, Worried }
 
-    enum Prop { None, Envelope, Sign, Fan, Cable }
+    enum Prop { None, Envelope, Sign, Fan, Cable, Letter }
 
     sealed class Pose
     {
@@ -21,11 +21,11 @@ namespace DHIcarus
         public float SqX = 1, SqY = 1, Breathe = 1, EyeOpen = 1;
         public float FootLX, FootRX, FootLLift, FootRLift;
         public float Shadow = 0.2f, ShadowScale = 1, Z = -1, Outline;
-        public bool Feet = true, Laptop, Sweat, Thumb;
+        public bool Feet = true, Laptop, Sweat, Thumb, Headphones, Loading;
         public Expr Expression = Expr.Normal;
         public Prop Prop = Prop.None;
         public string PropText;
-        public float PropPhase, HandUp, Confetti = -1;
+        public float PropPhase, HandUp, Confetti = -1, Progress = -1, Jet, Chute, Notes = -1;
         public int HandSide = 1;
     }
 
@@ -39,6 +39,9 @@ namespace DHIcarus
         static readonly Font BadgeFont = new Font("Segoe UI", 11, FontStyle.Bold, GraphicsUnit.Pixel);
         static readonly Color Ink = Color.FromArgb(38, 45, 60);
         static readonly Color Red = Color.FromArgb(229, 72, 77);
+        static readonly Color Metal = Color.FromArgb(58, 66, 84);
+        static readonly Color Orange = Color.FromArgb(255, 159, 10);
+        static readonly Color Deep = Color.FromArgb(40, 100, 190);
         static readonly Color[] ConfettiColors = { Color.FromArgb(79, 148, 240), Color.FromArgb(255, 159, 10), Color.FromArgb(229, 72, 77), Color.FromArgb(27, 175, 122), Color.FromArgb(232, 123, 164), Color.FromArgb(237, 161, 0) };
 
         public static void Draw(Graphics g, Pose p)
@@ -60,6 +63,8 @@ namespace DHIcarus
             g.RotateTransform(p.Lean);
             g.ScaleTransform(p.SqX, p.SqY);
             g.TranslateTransform(-60, -122);
+            if (p.Chute > 0) DrawChute(g, p);
+            if (p.Jet > 0) DrawJetpack(g, p);
             if (p.Outline > 0)
             {
                 DrawFeet(g, p, Color.White, p.Outline);
@@ -82,6 +87,9 @@ namespace DHIcarus
                     g.Restore(zs);
                 }
             }
+            if (p.Notes >= 0) DrawNotes(g, p.Notes);
+            if (p.Headphones) DrawHeadphones(g, p.Outline);
+            if (p.Chute > 0) DrawChuteHands(g, p);
             if (p.Laptop) DrawLaptop(g, p.Outline);
             if (p.Prop != Prop.None) DrawProp(g, p);
             if (p.HandUp > 0) DrawRaisedHand(g, p);
@@ -123,7 +131,144 @@ namespace DHIcarus
             g.Restore(face);
             if (p.Sweat) DrawSweat(g, p.PropPhase);
             g.Restore(root);
+            if (p.Loading) DrawLoading(g, p);
             if (p.Confetti >= 0) DrawConfetti(g, p.Confetti);
+        }
+
+        static void DrawLoading(Graphics g, Pose p)
+        {
+            var st = g.Save();
+            g.TranslateTransform(p.OffX, p.OffY);
+            float o = p.Outline;
+            var bar = new RectangleF(18, -18, 84, 16);
+            if (o > 0) Theme.FillRounded(g, Color.White, RectangleF.Inflate(bar, o, o), 8 + o);
+            Theme.FillRounded(g, Color.White, bar, 8);
+            var inner = RectangleF.Inflate(bar, -3.5f, -3.5f);
+            if (p.Progress >= 0)
+            {
+                float fill = Math.Max(inner.Height, inner.Width * Math.Min(1, p.Progress));
+                Theme.FillRounded(g, Body, new RectangleF(inner.Left, inner.Top, fill, inner.Height), inner.Height / 2);
+            }
+            else
+            {
+                float seg = inner.Width * 0.38f, pos = (p.PropPhase * 0.7f) % 1;
+                float left = Math.Max(inner.Left, inner.Left - seg + (inner.Width + seg) * pos);
+                float right = Math.Min(inner.Right, inner.Left + (inner.Width + seg) * pos);
+                if (right - left > 1) Theme.FillRounded(g, Body, new RectangleF(left, inner.Top, right - left, inner.Height), Math.Min(inner.Height, right - left) / 2);
+            }
+            Theme.StrokeRounded(g, Body, bar, 8, 2.4f);
+            g.Restore(st);
+        }
+
+        static void DrawHeadphones(Graphics g, float o)
+        {
+            if (o > 0)
+                using (var pen = new Pen(Color.White, 8 + o * 2) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawArc(pen, 12, 2, 96, 100, 198, 144);
+            using (var pen = new Pen(Metal, 8) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                g.DrawArc(pen, 12, 2, 96, 100, 198, 144);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var cup = new RectangleF(60 + s * 47 - 10, 38, 20, 32);
+                if (o > 0) Theme.FillRounded(g, Color.White, RectangleF.Inflate(cup, o, o), 9 + o);
+                Theme.FillRounded(g, Metal, cup, 9);
+                Theme.FillRounded(g, Orange, RectangleF.Inflate(cup, -6, -9), 3);
+            }
+        }
+
+        static void DrawNotes(Graphics g, float time)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                double ph = (time / 2.2 + i * 0.5) % 1;
+                double a = ph < 0.25 ? ph / 0.25 : 1 - (ph - 0.25) / 0.75;
+                float x = i == 0 ? (float)(-2 - 8 * ph) : (float)(108 + 8 * ph), y = (float)(30 - 34 * ph);
+                using (var b = new SolidBrush(Color.FromArgb((int)(255 * Math.Max(0, Math.Min(1, a))), Body)))
+                using (var pen = new Pen(b, 2.6f))
+                {
+                    var st = g.Save();
+                    g.TranslateTransform(x, y);
+                    g.RotateTransform(-20);
+                    g.FillEllipse(b, -5, -3.5f, 10, 7);
+                    g.Restore(st);
+                    g.DrawLine(pen, x + 4, y - 1, x + 4, y - 17);
+                    g.DrawBezier(pen, x + 4, y - 17, x + 9, y - 14, x + 11, y - 11, x + 8, y - 6);
+                }
+            }
+        }
+
+        static void DrawChute(Graphics g, Pose p)
+        {
+            float c = Math.Min(1, p.Chute), o = p.Outline;
+            int alpha = (int)(255 * Math.Min(1, c * 1.6f));
+            var st = g.Save();
+            g.TranslateTransform(60, 60);
+            g.ScaleTransform(0.25f + 0.75f * c, 0.3f + 0.7f * c);
+            g.TranslateTransform(-60, -60);
+            using (var pen = new Pen(Color.FromArgb(alpha, 150, 160, 178), 1.8f))
+            {
+                g.DrawLine(pen, 5, -20, 14, 58);
+                g.DrawLine(pen, 33, -21, 16, 56);
+                g.DrawLine(pen, 87, -21, 104, 56);
+                g.DrawLine(pen, 115, -20, 106, 58);
+            }
+            var dome = new RectangleF(2, -52, 116, 64);
+            using (var path = new GraphicsPath())
+            {
+                path.AddArc(dome, 180, 180);
+                for (int i = 3; i >= 0; i--) path.AddArc(2 + i * 29, -25, 29, 10, 0, -180);
+                path.CloseFigure();
+                if (o > 0) using (var pen = new Pen(Color.FromArgb(alpha, Color.White), 2.4f + o * 2) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
+                using (var b = new SolidBrush(Color.FromArgb(alpha, Body))) g.FillPath(b, path);
+                var clip = g.Clip;
+                g.SetClip(path, CombineMode.Intersect);
+                using (var b = new SolidBrush(Color.FromArgb(alpha, Color.White)))
+                {
+                    g.FillPie(b, dome.X, dome.Y, dome.Width, dome.Height, 225, 45);
+                    g.FillPie(b, dome.X, dome.Y, dome.Width, dome.Height, 315, 45);
+                }
+                g.Clip = clip;
+                clip.Dispose();
+                using (var pen = new Pen(Color.FromArgb(alpha, Deep), 2.4f) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
+            }
+            g.Restore(st);
+        }
+
+        static void DrawChuteHands(Graphics g, Pose p)
+        {
+            Hand(g, 15, 57, p.Outline);
+            Hand(g, 105, 57, p.Outline);
+        }
+
+        static void DrawJetpack(Graphics g, Pose p)
+        {
+            float j = Math.Min(1, p.Jet), o = p.Outline;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float cx = 60 + s * 50;
+                var tank = new RectangleF(cx - 9, 46, 18, 40);
+                if (o > 0) Theme.FillRounded(g, Color.White, RectangleF.Inflate(tank, o, o), 9 + o);
+                Theme.FillRounded(g, Metal, tank, 9);
+                using (var b = new SolidBrush(Orange)) g.FillRectangle(b, tank.Left, 56, tank.Width, 5);
+                Theme.FillRounded(g, Ink, new RectangleF(cx - 6, 84, 12, 7), 2);
+                float flick = (float)(Math.Sin(p.PropPhase * 41 + s) + Math.Sin(p.PropPhase * 23 + s * 2)) * 0.5f;
+                float len = (20 + 6 * flick) * j;
+                if (len < 2) continue;
+                Flame(g, cx, 91, 6.5f, len, Orange);
+                Flame(g, cx, 91, 3.2f, len * 0.55f, Color.FromArgb(255, 226, 120));
+            }
+        }
+
+        static void Flame(Graphics g, float cx, float top, float half, float len, Color color)
+        {
+            using (var path = new GraphicsPath())
+            using (var b = new SolidBrush(color))
+            {
+                path.AddBezier(cx - half, top, cx - half, top + len * 0.5f, cx - half * 0.3f, top + len * 0.8f, cx, top + len);
+                path.AddBezier(cx, top + len, cx + half * 0.3f, top + len * 0.8f, cx + half, top + len * 0.5f, cx + half, top);
+                path.CloseFigure();
+                g.FillPath(b, path);
+            }
         }
 
         static void DrawProp(Graphics g, Pose p)
@@ -187,6 +332,28 @@ namespace DHIcarus
                     Hand(g, 96, 100, o);
                     break;
                 }
+                case Prop.Letter:
+                {
+                    var r = new RectangleF(32, 76, 56, 42);
+                    if (o > 0) Theme.FillRounded(g, Color.White, RectangleF.Inflate(r, o, o), 4 + o);
+                    Theme.FillRounded(g, Color.White, r, 4);
+                    Theme.StrokeRounded(g, Color.FromArgb(200, 208, 220), r, 4, 1.4f);
+                    float cycle = (p.PropPhase % 4.5f) / 4.5f * 3;
+                    int line = Math.Min(2, (int)cycle);
+                    float part = cycle - line, x0 = r.Left + 7, tipX = x0, tipY = r.Top + 11;
+                    using (var pen = new Pen(Color.FromArgb(120, 132, 152), 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                        for (int i = 0; i <= line; i++)
+                        {
+                            float ly = r.Top + 11 + i * 10, full = i == 2 ? 26 : 40, len = i < line ? full : full * part;
+                            var points = new System.Collections.Generic.List<PointF>();
+                            for (float x = 0; x <= len; x += 2) points.Add(new PointF(x0 + x, ly + (float)Math.Sin(x * 0.7 + i) * 1.6f));
+                            if (points.Count > 1) g.DrawLines(pen, points.ToArray());
+                            if (i == line && points.Count > 0) { tipX = points[points.Count - 1].X; tipY = points[points.Count - 1].Y; }
+                        }
+                    Hand(g, r.Left - 1, r.Bottom - 8, o);
+                    DrawPencil(g, tipX, tipY, o);
+                    break;
+                }
                 case Prop.Cable:
                 {
                     float swing = (float)Math.Sin(p.PropPhase * 2.5) * 3;
@@ -204,6 +371,25 @@ namespace DHIcarus
                     break;
                 }
             }
+        }
+
+        static void DrawPencil(Graphics g, float tx, float ty, float o)
+        {
+            var st = g.Save();
+            g.TranslateTransform(tx, ty);
+            g.RotateTransform(35);
+            if (o > 0)
+                using (var b = new SolidBrush(Color.White))
+                {
+                    g.FillPolygon(b, new[] { new PointF(-o * 1.5f, 0), new PointF(9, -4.5f - o), new PointF(9, 4.5f + o) });
+                    g.FillRectangle(b, 8, -4.5f - o, 33 + o, 9 + o * 2);
+                }
+            using (var b = new SolidBrush(Color.FromArgb(240, 205, 160))) g.FillPolygon(b, new[] { new PointF(0, 0), new PointF(9, -4.5f), new PointF(9, 4.5f) });
+            using (var b = new SolidBrush(Ink)) g.FillPolygon(b, new[] { new PointF(0, 0), new PointF(3.5f, -1.75f), new PointF(3.5f, 1.75f) });
+            using (var b = new SolidBrush(Color.FromArgb(255, 196, 40))) g.FillRectangle(b, 9, -4.5f, 25, 9);
+            using (var b = new SolidBrush(Color.FromArgb(232, 123, 164))) g.FillRectangle(b, 34, -4.5f, 7, 9);
+            Hand(g, 15, 0, o);
+            g.Restore(st);
         }
 
         static void DrawRaisedHand(Graphics g, Pose p)

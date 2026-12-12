@@ -15,12 +15,13 @@ namespace DHIcarus
 
     sealed class Pet : LayeredForm
     {
-        const float OX = 10, OY = 14, CW = 140, CH = 142, FloorU = 122;
+        const float Room = 40, OX = 10, OY = 14 + Room, CW = 140, CH = 142 + Room, BodyH = CH - Room, FloorU = 122;
         const double FootU = OY + FloorU, MidU = OX + 60, HalfU = 47, HeadU = OY + 11;
 
         public event Action RightClicked, DoubleClicked;
         public event Action<string, bool> FileDropped;
-        public bool Tired, Hot, Offline;
+        public bool Tired, Hot, Offline, Music, Writing, Copying;
+        public float CopyProgress = -1;
 
         static readonly List<Ledge> None = new List<Ledge>();
 
@@ -32,12 +33,12 @@ namespace DHIcarus
         int w, h;
         Mode mode = Mode.Fall;
         double x, y, vx, vy, dvx, dvy, grabX, grabY;
-        double t, modeTime, modeDur, thinkStart, thinkBase, walkPhase, stepAmp, awake, climbPhase;
+        double t, modeTime, modeDur, thinkStart, thinkBase, walkPhase, stepAmp, awake, chuteStart = -1, chute, jet;
         double blinkAt, blinkStart = -9, happyStart = -9, dizzyStart = -9, lastClick = -9, cursorMoved = -9;
         double openAppsAt = -1, sayUntil = -1, nextChat, groundMoved = -9, planUntil, meetUntil;
         double squash, lean, gazeX, gazeY, bodyRot, climbTop;
         int dir = 1, clicks, side;
-        bool pressed, hidden, ballistic, shouted, attending;
+        bool pressed, hidden, ballistic, shouted, attending, chuteOk, jetUp;
         Point pressAt, lastCursor;
         List<Ledge> ledges = None;
         Ledge ground, plan, jump;
@@ -83,7 +84,7 @@ namespace DHIcarus
         public bool Chatting { get { return mode == Mode.Chat; } }
         public bool Dragged { get { return mode == Mode.Drag; } }
         public double HeadTop { get { return y + (HeadU + pose.OffY) * scale; } }
-        public Rectangle Rect { get { return new Rectangle((int)x, (int)y, w, h); } }
+        public Rectangle Rect { get { return new Rectangle((int)x, (int)(y + Room * scale), w, (int)(BodyH * scale)); } }
         public bool Tagging { get { return tagOther != null; } }
         public bool Carrying { get { return carrying; } }
         public bool Attending { get { return attending; } }
@@ -469,6 +470,9 @@ namespace DHIcarus
                 if (partner != null) partner = null;
             }
             if (next != Mode.Fall) ballistic = false;
+            chuteStart = -1;
+            chuteOk = next == Mode.Fall;
+            jetUp = false;
             if (next == Mode.Drag || next == Mode.Fall || next == Mode.Climb || next == Mode.Sleep)
             {
                 carrying = false;
@@ -493,6 +497,11 @@ namespace DHIcarus
             if (awake > 90 && r < 0.18)
             {
                 SetMode(Mode.Sleep, 25 + rnd.NextDouble() * 35);
+                return;
+            }
+            if ((Writing || Copying) && rnd.NextDouble() < 0.7)
+            {
+                SetMode(Mode.Idle, 3 + rnd.NextDouble() * 4);
                 return;
             }
             r = rnd.NextDouble();
@@ -582,6 +591,8 @@ namespace DHIcarus
             SetMode(Mode.Fall, 0);
             ballistic = true;
             shouted = true;
+            chuteOk = false;
+            jetUp = up > 140 * scale;
         }
 
         void Hop(int towards)
@@ -591,6 +602,7 @@ namespace DHIcarus
             SetMode(Mode.Fall, 0);
             ballistic = true;
             shouted = true;
+            chuteOk = false;
         }
 
         void BeginClimb(IntPtr target, int towards, Rectangle area)
@@ -636,7 +648,7 @@ namespace DHIcarus
         void FollowGround(bool check)
         {
             Rectangle r;
-            if (!Surfaces.TryBounds(ground.Hwnd, out r) || r.Top - h * 0.9 < Screen.FromRectangle(r).WorkingArea.Top)
+            if (!Surfaces.TryBounds(ground.Hwnd, out r) || r.Top - BodyH * scale * 0.9 < Screen.FromRectangle(r).WorkingArea.Top)
             {
                 Drop();
                 return;
@@ -687,7 +699,7 @@ namespace DHIcarus
                 cursorMoved = t;
             }
             bool recent = t - cursorMoved < 3;
-            var screen = Screen.FromPoint(new Point((int)Cx, (int)(y + h / 2.0)));
+            var screen = Screen.FromPoint(new Point((int)Cx, (int)(y + (Room + BodyH / 2) * scale)));
             var area = Surfaces.Area(screen);
             double left = area.Left - (OX + 13) * scale;
             double right = area.Right - (OX + 107) * scale;
@@ -739,12 +751,17 @@ namespace DHIcarus
                 {
                     double before = FootY;
                     vy += 2600 * scale * dt;
-                    if (!ballistic) vx *= Math.Max(0, 1 - 0.6 * dt);
+                    if (chuteStart >= 0)
+                    {
+                        vy += (190 * scale - vy) * Math.Min(1, dt * 7);
+                        vx += (Math.Sin(t * 1.7) * 45 * scale - vx) * Math.Min(1, dt * 2);
+                    }
+                    else if (!ballistic) vx *= Math.Max(0, 1 - 0.6 * dt);
                     x += vx * dt;
                     y += vy * dt;
                     if (x < left) { x = left; vx = Math.Abs(vx) * 0.45; }
                     if (x > right) { x = right; vx = -Math.Abs(vx) * 0.45; }
-                    double ceiling = area.Top - h * 0.3;
+                    double ceiling = area.Top - (Room + BodyH * 0.3) * scale;
                     if (y < ceiling && vy < 0) { y = ceiling; vy = Math.Abs(vy) * 0.3; }
                     if (!shouted && Math.Abs(vx) + Math.Abs(vy) > 2200 * scale)
                     {
@@ -758,6 +775,11 @@ namespace DHIcarus
                             if (l.Y >= before - 1 && l.Y <= foot && cx >= l.Left && cx <= l.Right && (hit == null || l.Y < hit.Y)) hit = l;
                     if (hit != null) Land(hit.Y, hit);
                     else if (foot >= area.Bottom) Land(area.Bottom, null);
+                    else if (chuteStart < 0 && chuteOk && vy > 420 * scale && Below(foot, cx, area.Bottom) - foot > 300 * scale)
+                    {
+                        chuteStart = t;
+                        if (rnd.NextDouble() < 0.35) Speak(Quips.Parachute(rnd), 1.6);
+                    }
                     break;
                 }
                 case Mode.Ride:
@@ -891,8 +913,7 @@ namespace DHIcarus
                         }
                         break;
                     }
-                    climbPhase += dt * 9;
-                    y -= 150 * scale * (0.5 + 0.5 * Math.Abs(Math.Sin(climbPhase / 2))) * dt;
+                    y -= 210 * scale * Math.Min(1, modeTime / 0.6) * dt;
                     if (FootY <= top)
                     {
                         y = top - FootU * scale;
@@ -903,6 +924,8 @@ namespace DHIcarus
                             SetMode(Mode.Fall, 0);
                             ballistic = true;
                             shouted = true;
+                            chuteOk = false;
+                            jetUp = true;
                         }
                         else
                         {
@@ -961,13 +984,22 @@ namespace DHIcarus
 
             Animate(dt, md, mx, my, near, recent);
             Present();
+            double above = chute > 0.5 ? 64 : Copying ? 22 : 0;
             if (bubble.Active)
-                bubble.Place(Cx, y + (HeadU + pose.OffY) * scale, x + (OX + 13) * scale, x + (OX + 107) * scale, screen.Bounds, dt);
+                bubble.Place(Cx, y + (HeadU + pose.OffY - above) * scale, x + (OX + 13) * scale, x + (OX + 107) * scale, screen.Bounds, dt);
+        }
+
+        double Below(double foot, double cx, double floor)
+        {
+            double best = floor;
+            foreach (var l in ledges)
+                if (l.Y > foot && l.Y < best && cx >= l.Left && cx <= l.Right) best = l.Y;
+            return best;
         }
 
         void Animate(double dt, double md, double mx, double my, double near, bool recent)
         {
-            bool airborne = mode == Mode.Drag || mode == Mode.Fall || mode == Mode.Hang;
+            bool airborne = mode == Mode.Drag || mode == Mode.Fall || mode == Mode.Hang || mode == Mode.Climb;
             bool dizzy = t - dizzyStart < 2.0;
             bool happy = !dizzy && t - happyStart < 1.3;
 
@@ -1006,14 +1038,14 @@ namespace DHIcarus
             {
                 gx = side * 2;
                 gy = -7;
-                leanTarget = side * 10;
+                leanTarget = side * 4 + Math.Sin(t * 2.4) * 3;
             }
             else if (mode == Mode.Hang)
             {
                 double reach = Math.Min(1, md / 220) * 8;
                 gx = mx / md * reach;
                 gy = my / md * reach;
-                leanTarget = side * 6;
+                leanTarget = Math.Sin(t * 1.8) * 4;
             }
             else if (mode == Mode.Chat)
             {
@@ -1026,6 +1058,11 @@ namespace DHIcarus
                 gx = Clamp(dvx / scale * 0.004, -6, 6);
                 gy = 4;
                 leanTarget = Clamp(dvx / scale * 0.012, -12, 12);
+            }
+            else if (mode == Mode.Fall && chuteStart >= 0)
+            {
+                gy = 6;
+                leanTarget = Math.Sin(t * 1.7) * 7;
             }
             else if (mode == Mode.Fall)
             {
@@ -1048,6 +1085,11 @@ namespace DHIcarus
                 gx = mx / md * reach;
                 gy = my / md * reach;
                 if (mode == Mode.Idle && near < 160 && recent) leanTarget = mx > 0 ? 7 : -7;
+                if (!(near < 260 && recent))
+                {
+                    if (Writing && Grounded) { gx = 3; gy = 7; }
+                    else if (Copying) { gx = 0; gy = -7; }
+                }
             }
 
             gazeX += (gx - gazeX) * Math.Min(1, dt * 12);
@@ -1090,15 +1132,7 @@ namespace DHIcarus
                 pose.FootLX = -3;
                 pose.FootRX = 3;
             }
-            if (mode == Mode.Climb)
-            {
-                double c = Math.Sin(climbPhase);
-                pose.FootLLift = (float)(Math.Max(0, c) * 9);
-                pose.FootRLift = (float)(Math.Max(0, -c) * 9);
-                pose.FootLX = (float)(side * 3);
-                pose.FootRX = (float)(side * 3);
-                pose.OffY = (float)(-Math.Abs(c) * 2);
-            }
+            if (mode == Mode.Climb || mode == Mode.Hang) pose.OffY = (float)(Math.Sin(t * 3.2) * 2.5);
             if (mode == Mode.Code && code != null && code.Typing)
                 pose.OffY = (float)(-Math.Abs(Math.Sin(t * 22)) * 1.2);
             if (mode == Mode.Chat && partner != null && bubble.Speaking)
@@ -1107,6 +1141,11 @@ namespace DHIcarus
             {
                 double hp = (t - happyStart) / 0.6;
                 if (hp < 1) pose.OffY -= (float)(10 * Math.Sin(Math.PI * hp));
+            }
+            if (Music && !dizzy && (mode == Mode.Idle || mode == Mode.Think || mode == Mode.Code || mode == Mode.Chat))
+            {
+                pose.OffY -= (float)(Math.Abs(Math.Sin(t * Math.PI * 2)) * 2.5);
+                pose.Lean += (float)(Math.Sin(t * Math.PI) * 3);
             }
             if (dizzy)
             {
@@ -1124,12 +1163,23 @@ namespace DHIcarus
             pose.Expression = dizzy ? Expr.Dizzy : happy ? Expr.Happy : Expr.Normal;
             pose.Z = mode == Mode.Sleep ? (float)t : -1;
             pose.Laptop = mode == Mode.Code;
+            pose.Headphones = Music;
+            pose.Notes = Music && pose.Z < 0 ? (float)t : -1;
+            pose.Loading = Copying;
+            pose.Progress = CopyProgress;
+            double jetTarget = mode == Mode.Climb || mode == Mode.Hang || (mode == Mode.Fall && jetUp && vy < 0) ? 1 : 0;
+            jet += (jetTarget - jet) * Math.Min(1, dt * 10);
+            double chuteTarget = mode == Mode.Fall && chuteStart >= 0 ? 1 : 0;
+            chute += (chuteTarget - chute) * Math.Min(1, dt * (chuteTarget > chute ? 6 : 12));
+            pose.Jet = jet < 0.03 ? 0 : (float)jet;
+            pose.Chute = chute < 0.03 ? 0 : (float)chute;
             bool occupied = mode == Mode.Code || mode == Mode.Climb || mode == Mode.Hang || mode == Mode.Sleep || mode == Mode.Ride || attending;
             if (holdProp != Prop.None && t >= holdUntil) { holdProp = Prop.None; holdClick = null; }
             var prop = Prop.None;
             if (!occupied)
             {
                 if (holdProp != Prop.None) prop = holdProp;
+                else if (Writing && Grounded) prop = Prop.Letter;
                 else if (Hot && Grounded) prop = Prop.Fan;
                 else if (Offline && (mode == Mode.Idle || mode == Mode.Peek || mode == Mode.Think)) prop = Prop.Cable;
             }

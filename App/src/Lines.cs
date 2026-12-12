@@ -374,10 +374,10 @@ namespace DHIcarus
         static readonly string[] WokenNl = { "Ik sliep niet, ik was aan het compileren.", "Vijf minuutjes nog...", "Huh? Wat? Ik ben wakker!" };
         static readonly string[] DizzyEn = { "Everything is spinning...", "I'm seeing stars.", "Where am I?" };
         static readonly string[] DizzyNl = { "Alles draait...", "Ik zie sterretjes.", "Waar ben ik?" };
-        static readonly string[] ClimbingEn = { "Hup!", "Almost there...", "Climbing is cardio." };
-        static readonly string[] ClimbingNl = { "Hup!", "Bijna boven...", "Klimmen is cardio." };
-        static readonly string[] HangingEn = { "I can see my house from here!", "Who's getting me down?", "Great view." };
-        static readonly string[] HangingNl = { "Ik zie mijn huis van hier!", "Wie haalt me hier af?", "Uitzicht is top." };
+        static readonly string[] ClimbingEn = { "Jetpack on!", "Up, up and away!", "Who needs stairs?" };
+        static readonly string[] ClimbingNl = { "Jetpack aan!", "Hup, naar boven!", "Wie heeft er trappen nodig?" };
+        static readonly string[] HangingEn = { "I can see my house from here!", "My fuel is running low...", "Great view." };
+        static readonly string[] HangingNl = { "Ik zie mijn huis van hier!", "Mijn brandstof raakt op...", "Uitzicht is top." };
 
         static readonly string[] ChatFr =
         {
@@ -433,10 +433,10 @@ namespace DHIcarus
         static readonly string[] WokenDe = { "Ich habe nicht geschlafen, ich habe kompiliert.", "Noch fünf Minuten...", "Hä? Was? Ich bin wach!" };
         static readonly string[] DizzyFr = { "Tout tourne...", "Je vois des étoiles.", "Où suis-je ?" };
         static readonly string[] DizzyDe = { "Alles dreht sich...", "Ich sehe Sterne.", "Wo bin ich?" };
-        static readonly string[] ClimbingFr = { "Hop !", "Presque en haut...", "L'escalade, c'est du cardio." };
-        static readonly string[] ClimbingDe = { "Hopp!", "Fast oben...", "Klettern ist Cardio." };
-        static readonly string[] HangingFr = { "Je vois ma maison d'ici !", "Qui vient me chercher ?", "Super vue." };
-        static readonly string[] HangingDe = { "Ich sehe mein Haus von hier!", "Wer holt mich hier runter?", "Tolle Aussicht." };
+        static readonly string[] ClimbingFr = { "Jetpack activé !", "Hop, vers le haut !", "Qui a besoin d'escaliers ?" };
+        static readonly string[] ClimbingDe = { "Jetpack an!", "Ab nach oben!", "Wer braucht schon Treppen?" };
+        static readonly string[] HangingFr = { "Je vois ma maison d'ici !", "Plus beaucoup de carburant...", "Super vue." };
+        static readonly string[] HangingDe = { "Ich sehe mein Haus von hier!", "Mein Sprit wird knapp...", "Tolle Aussicht." };
 
         static readonly string[][] TalksEn =
         {

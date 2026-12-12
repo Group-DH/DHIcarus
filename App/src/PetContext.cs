@@ -42,11 +42,12 @@ namespace DHIcarus
         readonly EventWaitHandle quitSignal;
         FileSystemWatcher themeWatcher;
         readonly Senses senses;
+        readonly Activity activity;
         readonly Summon summon;
         MailStatus mail;
         int lastUnread = -1;
         long lastTerminal = -1;
-        double nextMoment = 8, nextCodeQuip, nextHotLine;
+        double nextMoment = 8, nextCodeQuip, nextHotLine, nextActivityLine = 20;
         IntPtr lastForeign, lastForeground;
         readonly HashSet<string> announced = new HashSet<string>();
         List<Ledge> ledges = new List<Ledge>();
@@ -93,6 +94,10 @@ namespace DHIcarus
             senses.HotChanged += HotChanged;
             senses.OnlineChanged += OnlineChanged;
             senses.Returned += Returned;
+            activity = new Activity();
+            activity.CopyChanged += CopyChanged;
+            activity.WritingChanged += WritingChanged;
+            activity.MusicChanged += MusicChanged;
             var mailNow = GroupStatus.Mail();
             if (mailNow != null && mailNow.Fresh) { mail = mailNow; lastUnread = mailNow.Unread; }
             var terminalNow = GroupStatus.Terminal();
@@ -130,6 +135,8 @@ namespace DHIcarus
                 scan = 0;
                 ledges = Settings.Roam ? Surfaces.Scan() : new List<Ledge>();
             }
+            activity.Step(dt);
+            ShareActivity();
             foreach (var pet in pets.ToArray()) pet.Step(dt, check, fullscreen, ledges);
             panel.Step(dt);
             if (check) panel.KeepOnTop();
@@ -372,6 +379,50 @@ namespace DHIcarus
             nextCodeQuip = now + 150;
             pet.Cheer();
             pet.Say(line, 4);
+        }
+
+        void ShareActivity()
+        {
+            var main = pets.Find(p => !p.Hidden);
+            foreach (var pet in pets)
+            {
+                pet.Music = activity.Music;
+                pet.Copying = activity.Copying && pet == main;
+                pet.CopyProgress = activity.Progress;
+                pet.Writing = activity.Writing && pet == main;
+            }
+        }
+
+        void ActivityLine(string text, double chance)
+        {
+            double now = clock.Elapsed.TotalSeconds;
+            var pet = pets.Find(p => !p.Hidden);
+            if (pet == null || now < nextActivityLine || rnd.NextDouble() > chance) return;
+            nextActivityLine = now + 120;
+            Speak(pet, text, 3);
+        }
+
+        void CopyChanged(bool copying)
+        {
+            if (copying)
+            {
+                ActivityLine(Quips.CopyStart(), 0.3);
+                return;
+            }
+            if (activity.CopySeconds < 2.5 || activity.Progress >= 0 && activity.Progress < 0.85) return;
+            var pet = pets.Find(p => !p.Hidden);
+            if (pet != null) pet.Cheer();
+            ActivityLine(Quips.CopyDone(), 1);
+        }
+
+        void WritingChanged(bool writing)
+        {
+            if (writing) ActivityLine(Quips.Writing(), 0.35);
+        }
+
+        void MusicChanged(bool music)
+        {
+            if (music) ActivityLine(Quips.Music(rnd), 0.4);
         }
 
         void BatteryChanged(bool low)
@@ -689,6 +740,7 @@ namespace DHIcarus
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreference;
             if (themeWatcher != null) themeWatcher.Dispose();
             senses.Dispose();
+            activity.Dispose();
             summon.Dispose();
             LinkWindow.CloseOpen();
             link.Dispose();
