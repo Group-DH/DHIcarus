@@ -34,21 +34,79 @@ namespace DHIcarus
         public bool Ok;
     }
 
+    sealed class FileStatus
+    {
+        public bool Busy;
+        public float Progress;
+        public DateTime Updated;
+        public int Pid;
+    }
+
+    sealed class ComposeStatus
+    {
+        public bool Composing;
+        public int Pid;
+    }
+
     static class GroupStatus
     {
-        public const string MailFile = "mail.json", TerminalFile = "terminal.json";
+        public const string MailFile = "mail.json", TerminalFile = "terminal.json", FilesFile = "file.json", ComposeFile = "compose.json";
+
+        sealed class Cached
+        {
+            public DateTime Stamp;
+            public long Length;
+            public Dictionary<string, object> Data;
+        }
+
+        static readonly Dictionary<string, Cached> cache = new Dictionary<string, Cached>();
 
         static Dictionary<string, object> Read(string name)
         {
             try
             {
-                string text = File.ReadAllText(Path.Combine(Settings.SharedFolder, name));
-                return new JavaScriptSerializer().DeserializeObject(text) as Dictionary<string, object>;
+                var info = new FileInfo(Path.Combine(Settings.SharedFolder, name));
+                if (!info.Exists || info.Length > 64 * 1024) return null;
+                Cached hit;
+                if (cache.TryGetValue(name, out hit) && hit.Stamp == info.LastWriteTimeUtc && hit.Length == info.Length) return hit.Data;
+                string text = File.ReadAllText(info.FullName);
+                var data = new JavaScriptSerializer { MaxJsonLength = 64 * 1024, RecursionLimit = 8 }.DeserializeObject(text) as Dictionary<string, object>;
+                cache[name] = new Cached { Stamp = info.LastWriteTimeUtc, Length = info.Length, Data = data };
+                return data;
             }
             catch
             {
                 return null;
             }
+        }
+
+        static int Number(Dictionary<string, object> data, string key)
+        {
+            object value;
+            try { return data.TryGetValue(key, out value) && value != null ? Convert.ToInt32(value, CultureInfo.InvariantCulture) : 0; }
+            catch { return 0; }
+        }
+
+        public static FileStatus Files()
+        {
+            var data = Read(FilesFile);
+            if (data == null) return null;
+            object busy, progress, updated;
+            data.TryGetValue("busy", out busy);
+            data.TryGetValue("progress", out progress);
+            data.TryGetValue("updated", out updated);
+            float p = -1;
+            try { if (progress != null) p = (float)Convert.ToDouble(progress, CultureInfo.InvariantCulture); } catch { }
+            return new FileStatus { Busy = busy is bool && (bool)busy, Progress = p >= 0 && p <= 1 ? p : -1, Updated = Time(updated), Pid = Number(data, "pid") };
+        }
+
+        public static ComposeStatus Compose()
+        {
+            var data = Read(ComposeFile);
+            if (data == null) return null;
+            object composing;
+            data.TryGetValue("composing", out composing);
+            return new ComposeStatus { Composing = composing is bool && (bool)composing, Pid = Number(data, "pid") };
         }
 
         static DateTime Time(object value)

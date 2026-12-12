@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -90,16 +91,35 @@ namespace DHIcarus
             IntPtr found = IntPtr.Zero, w = IntPtr.Zero;
             while ((w = Native.FindWindowEx(IntPtr.Zero, w, "OperationStatusWindow", null)) != IntPtr.Zero)
                 if (Native.IsWindowVisible(w)) { found = w; break; }
-            bool copying = found != IntPtr.Zero;
-            if (copying)
+            float progress = -1;
+            if (found != IntPtr.Zero)
             {
                 var m = Percent.Match(Title(found));
-                Progress = m.Success ? Math.Min(100, int.Parse(m.Groups[1].Value)) / 100f : -1;
+                if (m.Success) progress = Math.Min(100, int.Parse(m.Groups[1].Value)) / 100f;
             }
+            var files = GroupStatus.Files();
+            double age = files == null ? 99 : (DateTime.UtcNow - files.Updated).TotalSeconds;
+            bool dhfile = files != null && files.Busy && age > -5 && age < 8 && Runs(files.Pid, "DHFile");
+            if (progress < 0 && dhfile) progress = files.Progress;
+            bool copying = found != IntPtr.Zero || dhfile;
+            if (copying) Progress = progress;
             if (copying == Copying) return;
             Copying = copying;
             if (copying) copySince = t;
             if (CopyChanged != null) CopyChanged(copying);
+        }
+
+        static bool Runs(int pid, string name)
+        {
+            if (pid <= 0) return false;
+            try
+            {
+                using (var process = Process.GetProcessById(pid)) return string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         void CheckWriting()
@@ -108,6 +128,13 @@ namespace DHIcarus
             var fg = Native.GetForegroundWindow();
             if (fg != IntPtr.Zero && !drafts.Contains(fg) && Compose.IsMatch(Title(fg))) drafts.Add(fg);
             bool writing = fg != IntPtr.Zero && drafts.Contains(fg);
+            if (!writing && fg != IntPtr.Zero)
+            {
+                var mail = GroupStatus.Compose();
+                uint pid;
+                Native.GetWindowThreadProcessId(fg, out pid);
+                writing = mail != null && mail.Composing && mail.Pid > 0 && pid == (uint)mail.Pid && Runs(mail.Pid, "DHMail");
+            }
             if (writing == Writing) return;
             Writing = writing;
             if (WritingChanged != null) WritingChanged(writing);
