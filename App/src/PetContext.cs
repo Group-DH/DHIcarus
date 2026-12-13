@@ -58,6 +58,11 @@ namespace DHIcarus
         readonly AppsPanel panel;
         readonly Link link;
         Talk talk;
+        IntPtr socialWindow;
+        string socialSite;
+        double socialSince = -1, nextSocialCheck, nextSocialLine = 60, socialRest;
+        bool locating;
+        Pet chaser;
 
         public PetContext(bool updated, bool installed, Point? drop)
         {
@@ -136,6 +141,7 @@ namespace DHIcarus
                 ledges = Settings.Roam ? Surfaces.Scan() : new List<Ledge>();
             }
             activity.Step(dt);
+            WatchSocial(now);
             ShareActivity();
             foreach (var pet in pets.ToArray()) pet.Step(dt, check, fullscreen, ledges);
             panel.Step(dt);
@@ -390,7 +396,84 @@ namespace DHIcarus
                 pet.Copying = activity.Copying && pet == main;
                 pet.CopyProgress = activity.Progress;
                 pet.Writing = activity.Writing && pet == main;
+                pet.OnSocial = socialSince >= 0 && !pet.Chasing;
             }
+        }
+
+        void WatchSocial(double now)
+        {
+            if (now < nextSocialCheck) return;
+            nextSocialCheck = now + 0.5;
+            if (chaser != null && (chaser.IsDisposed || !chaser.Chasing)) chaser = null;
+            var fg = Native.GetForegroundWindow();
+            if (fg != IntPtr.Zero && IsOurs(fg)) return;
+            string site = Social.Site(fg);
+            if (site == null)
+            {
+                if (chaser != null) chaser.CancelChase();
+                chaser = null;
+                socialSince = -1;
+                socialWindow = IntPtr.Zero;
+                return;
+            }
+            if (fg != socialWindow || site != socialSite)
+            {
+                if (chaser != null) chaser.CancelChase();
+                chaser = null;
+                socialWindow = fg;
+                socialSite = site;
+                socialSince = now;
+            }
+            if (now - socialSince < 3 || locating || chaser != null || now < socialRest || LayeredForm.Paused) return;
+            if (!Settings.Social)
+            {
+                if (now < nextSocialLine) return;
+                nextSocialLine = now + 300;
+                Speak(pets.Find(p => !p.Hidden), Quips.SocialSeen(site, rnd), 3.5);
+                return;
+            }
+            var pet = Helper();
+            if (pet == null || pet.Hidden) return;
+            locating = true;
+            IntPtr hwnd = fg;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                SocialTarget target = null;
+                try { target = Social.Locate(hwnd, site); } catch { }
+                try { invoker.BeginInvoke(new Action(() => Located(target))); } catch { }
+            });
+        }
+
+        void Located(SocialTarget target)
+        {
+            locating = false;
+            double now = clock.Elapsed.TotalSeconds;
+            if (quitting) return;
+            if (target == null || target.Hwnd != socialWindow || target.Site != socialSite || !Settings.Social)
+            {
+                socialRest = now + 5;
+                return;
+            }
+            var pet = Helper();
+            if (pet == null || !pet.CloseSocial(target, CloseSocial))
+            {
+                socialRest = now + 5;
+                return;
+            }
+            chaser = pet;
+            pet.Say(Quips.SocialCaught(target.Site, rnd), 3);
+        }
+
+        void CloseSocial(SocialTarget target)
+        {
+            var pet = chaser;
+            socialRest = clock.Elapsed.TotalSeconds + 8;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                bool closed = false;
+                try { closed = Social.Close(target); } catch { }
+                try { invoker.BeginInvoke(new Action(() => { if (closed) Speak(pet, Quips.SocialClosed(rnd), 3); })); } catch { }
+            });
         }
 
         void ActivityLine(string text, double chance)
@@ -636,6 +719,7 @@ namespace DHIcarus
             }
             menu.AddSeparator();
             menu.AddSwitch(Settings.T("Talk", "Praten", "Parler", "Sprechen"), "chat", Settings.Talk, () => { Settings.Talk = !Settings.Talk; Settings.Save(); });
+            menu.AddSwitch(Settings.T("Close social media", "Sociale media sluiten", "Fermer les réseaux sociaux", "Soziale Medien schließen"), "close", Settings.Social, () => { Settings.Social = !Settings.Social; Settings.Save(); });
             menu.AddSwitch(Settings.T("Climb on windows", "Op vensters klimmen", "Grimper sur les fenêtres", "Auf Fenster klettern"), "climb", Settings.Roam, () => { Settings.Roam = !Settings.Roam; Settings.Save(); });
             bool autostart = Settings.Autostart;
             menu.AddSwitch(Settings.T("Start with Windows", "Starten met Windows", "Démarrer avec Windows", "Mit Windows starten"), "power", autostart, () => Settings.SetAutostart(!autostart));

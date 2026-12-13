@@ -21,6 +21,7 @@ namespace DHIcarus
         public static int Size = 1;
         public static bool Talk = true;
         public static bool Roam = true;
+        public static bool Social = true;
         public static string Name = "";
         public static string Theme = "light";
         public static string Language = "en";
@@ -70,6 +71,7 @@ namespace DHIcarus
             Size = Math.Max(0, Math.Min(2, ReadInt(key, "Size", 1)));
             Talk = ReadInt(key, "Talk", 1) != 0;
             Roam = ReadInt(key, "Roam", 1) != 0;
+            Social = ReadInt(key, "Social", 1) != 0;
             Name = (key.GetValue("Name") as string ?? "").Trim();
             string theme = key.GetValue("Theme") as string;
             Theme = theme == "dark" || theme == "system" ? theme : "light";
@@ -165,6 +167,7 @@ namespace DHIcarus
                 key.SetValue("Size", Size, RegistryValueKind.DWord);
                 key.SetValue("Talk", Talk ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("Roam", Roam ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("Social", Social ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("Name", Name ?? "", RegistryValueKind.String);
                 key.SetValue("Theme", Theme, RegistryValueKind.String);
                 key.SetValue("Language", Language, RegistryValueKind.String);
